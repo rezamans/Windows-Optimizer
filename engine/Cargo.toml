@@ -1,6 +1,6 @@
 [package]
 name = "engine"
-version = "0.2.0"
+version = "0.2.1"
 description = "Everything Windows Optimizer reads or changes, without any interface"
 edition = "2021"
 publish = false
@@ -10,5 +10,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "network"] }
 winreg = "0.56"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
