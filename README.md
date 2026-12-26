@@ -23,7 +23,7 @@ Get-FileHash .\Windows-Optimizer-Setup.exe
 - It does not run as administrator, and it has no telemetry, account or ads
 - It does not touch Defender, the firewall, Windows Update settings, group policy or services
 - It does not clean the registry, trim memory or install drivers. Driver installs are left to Windows Update
-- It does not follow links out of the folders it cleans, and it skips the cache of browsers that are open
+- Cleanup is off if you start it as administrator, and it does not follow links out of the folders it cleans, and it skips the cache of browsers that are open
 
 The app itself contacts no server. "Check Windows Update" asks Windows Update on your PC.
 
