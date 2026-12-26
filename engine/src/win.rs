@@ -5,8 +5,39 @@ use std::process::Command;
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
+/// Asked from Windows itself, because environment variables can be changed by whoever starts the app.
 pub fn windir() -> PathBuf {
-    std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+    let mut b = [0u16; 260];
+    // SAFETY: the buffer and its true length are passed together.
+    let n = unsafe { GetSystemWindowsDirectoryW(b.as_mut_ptr(), b.len() as u32) } as usize;
+    if n == 0 || n >= b.len() {
+        return PathBuf::from(r"C:\Windows");
+    }
+    PathBuf::from(std::ffi::OsString::from_wide(&b[..n]))
+}
+
+/// True when the app was started as administrator.
+pub fn is_admin() -> bool {
+    // SAFETY: takes no arguments and only reads this process's token.
+    unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+}
+
+/// Local time as "2026-01-31 09:05".
+pub fn local_time() -> String {
+    // SAFETY: the call only fills the zeroed struct it is given.
+    let t = unsafe {
+        let mut t = std::mem::zeroed();
+        windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
+        t
+    };
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute)
+}
+
+/// Time since 1970.
+pub fn unix() -> std::time::Duration {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
 }
 
 pub fn build_number() -> u32 {

@@ -35,7 +35,7 @@ static LOCK: Mutex<()> = Mutex::new(());
 
 fn file() -> Result<PathBuf, String> {
     let base = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
-    let dir = PathBuf::from(base).join("net.rezamansouri.windowsoptimizer");
+    let dir = PathBuf::from(base).join("com.windowsoptimizer.desktop");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("history.json"))
 }
@@ -58,9 +58,8 @@ fn change<T>(f: impl FnOnce(&mut Vec<Entry>) -> T) -> Result<T, String> {
 }
 pub fn add(what: String, saved: Vec<Saved>) -> Result<u64, String> {
     change(|all| {
-        let now = chrono::Local::now();
-        let id = (now.timestamp_millis() as u64).max(all.first().map_or(0, |e| e.id + 1));
-        all.insert(0, Entry { id, when: now.format("%Y-%m-%d %H:%M").to_string(), what, saved, undone: false });
+        let id = (crate::win::unix().as_millis() as u64).max(all.first().map_or(0, |e| e.id + 1));
+        all.insert(0, Entry { id, when: crate::win::local_time(), what, saved, undone: false });
         id
     })
 }
