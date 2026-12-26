@@ -1,31 +1,86 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-mod collector;
-mod storage;
-mod drivers;
-use std::sync::Mutex;
-use tauri::State;
+use engine::{drivers, history, junk, metrics, procs, startup, tweaks, win};
 
-#[tauri::command]
-fn sample(state: State<'_, Mutex<collector::Collector>>) -> Result<collector::Sample,String> {
-    Ok(state.lock().map_err(|_| "Collector unavailable")?.sample())
+type Res<T> = Result<T, String>;
+
+// Every command the interface can call. Nothing here runs elevated.
+#[tauri::command(async)]
+fn get_metrics() -> Res<metrics::Metrics> {
+    metrics::read()
 }
-#[tauri::command]
-fn processes(state: State<'_, Mutex<collector::Collector>>) -> Result<Vec<collector::ProcessRow>,String> {
-    Ok(state.lock().map_err(|_| "Collector unavailable")?.processes())
+#[tauri::command(async)]
+fn list_tweaks() -> Vec<tweaks::View> {
+    tweaks::list()
 }
-#[tauri::command]
-async fn storage_scan() -> Result<storage::Scan,String> {
-    let root = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Local AppData unavailable")?).join("Temp");
-    tauri::async_runtime::spawn_blocking(move || storage::scan(&root)).await.map_err(|e| e.to_string())
+#[tauri::command(async)]
+fn apply_tweaks(ids: Vec<String>) -> Res<Vec<metrics::Change>> {
+    let before = metrics::baseline()?;
+    tweaks::apply(&ids)?;
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    Ok(metrics::compare(&before, &metrics::baseline()?))
 }
-#[tauri::command]
-async fn driver_inventory() -> Result<Vec<drivers::Driver>,String> {
-    tauri::async_runtime::spawn_blocking(drivers::inventory).await.map_err(|e| e.to_string())?
+#[tauri::command(async)]
+fn scan_junk() -> Res<Vec<junk::Item>> {
+    junk::scan()
 }
+#[tauri::command(async)]
+fn clean_junk(ids: Vec<String>) -> Res<junk::Cleaned> {
+    junk::clean(&ids)
+}
+#[tauri::command(async)]
+fn list_startup() -> Res<Vec<startup::Item>> {
+    startup::list()
+}
+#[tauri::command(async)]
+fn set_startup(id: String, on: bool) -> Res<()> {
+    startup::set(&id, on)
+}
+#[tauri::command(async)]
+fn list_processes() -> Res<Vec<procs::Item>> {
+    procs::list()
+}
+#[tauri::command(async)]
+fn end_process(pid: u32, started: u64) -> Res<()> {
+    procs::end(pid, started)
+}
+#[tauri::command(async)]
+fn list_drivers() -> Res<serde_json::Value> {
+    drivers::installed()
+}
+#[tauri::command(async)]
+fn check_drivers() -> Res<serde_json::Value> {
+    drivers::offered()
+}
+#[tauri::command(async)]
+fn open_updates() -> Res<()> {
+    win::open_optional_updates()
+}
+#[tauri::command(async)]
+fn list_history() -> Res<Vec<history::View>> {
+    history::views()
+}
+#[tauri::command(async)]
+fn undo_action(id: u64) -> Res<String> {
+    tweaks::undo(id)
+}
+
 fn main() {
+    if !win::is_windows_11() {
+        win::message("Windows Optimizer needs Windows 11.");
+        return;
+    }
     tauri::Builder::default()
-        .manage(Mutex::new(collector::Collector::new()))
-        .invoke_handler(tauri::generate_handler![sample,processes,storage_scan,driver_inventory])
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            use tauri::Manager;
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .invoke_handler(tauri::generate_handler![
+            get_metrics, list_tweaks, apply_tweaks, scan_junk, clean_junk, list_startup, set_startup,
+            list_processes, end_process, list_drivers, check_drivers, open_updates, list_history, undo_action
+        ])
         .run(tauri::generate_context!())
-        .expect("Windows Optimizer failed to start");
+        .expect("could not start the window");
 }
