@@ -79,7 +79,7 @@ pub fn set(id: &str, on: bool) -> Result<(), String> {
     if !on {
         bytes[0] = 3;
         // Windows keeps the switch-off time as a FILETIME.
-        let ft = (chrono::Utc::now().timestamp() as u64 + 11_644_473_600) * 10_000_000;
+        let ft = (crate::win::unix().as_secs() + 11_644_473_600) * 10_000_000;
         bytes[4..].copy_from_slice(&ft.to_le_bytes());
     }
     let (k, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(format!(r"{APPROVED}\{sub}")).map_err(|e| e.to_string())?;

@@ -133,6 +133,10 @@ pub fn scan() -> Result<Vec<Item>, String> {
     ])
 }
 pub fn clean(ids: &[String]) -> Result<Cleaned, String> {
+    // With administrator rights, a planted link swapped in mid-delete could reach system files.
+    if crate::win::is_admin() {
+        return Err("Cleanup is off while the app runs as administrator. Start it normally.".into());
+    }
     let (root, run) = (local()?, crate::procs::names()?);
     let mut all = Tally::default();
     let mut bin = Ok(());

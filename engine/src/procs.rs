@@ -107,16 +107,42 @@ pub fn memory_by_path() -> Result<HashMap<String, f64>, String> {
     })
 }
 
+/// Ends exactly the process that was checked. The open handle keeps its number from being reused meanwhile.
+fn terminate(pid: u32, started: u64) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
+    // SAFETY: the handle is checked, used only here and closed once; the out structs outlive the call.
+    unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return Err("Windows refused to end this process".into());
+        }
+        let mut t: [FILETIME; 4] = std::mem::zeroed();
+        let [c, x, k, u] = &mut t;
+        let read = GetProcessTimes(h, c, x, k, u) != 0;
+        let secs = (((t[0].dwHighDateTime as u64) << 32) | t[0].dwLowDateTime as u64) / 10_000_000;
+        let same = read && secs.saturating_sub(11_644_473_600).abs_diff(started) <= 1;
+        let done = same && TerminateProcess(h, 1) != 0;
+        CloseHandle(h);
+        match (same, done) {
+            (false, _) => Err("This process has already ended".into()),
+            (_, false) => Err("Windows refused to end this process".into()),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// The start time must match too, because Windows reuses process numbers.
 pub fn end(pid: u32, started: u64) -> Result<(), String> {
     let name = with(|s| {
         let id = Pid::from_u32(pid);
         let p = s.process(id).filter(|p| p.start_time() == started).ok_or("This process has already ended")?;
-        if let Some(l) = lock_of(s, id) {
-            return Err(format!("Protected: {l}"));
+        match lock_of(s, id) {
+            Some(l) => Err(format!("Protected: {l}")),
+            None => Ok(p.name().to_string_lossy().into_owned()),
         }
-        if p.kill() { Ok(p.name().to_string_lossy().into_owned()) } else { Err("Windows refused to end this process".into()) }
     })??;
+    terminate(pid, started)?;
     crate::history::add(format!("Ended {name}"), vec![]).map(|_| ())
 }
 
@@ -135,6 +161,15 @@ mod tests {
         assert_eq!(l("av.exe", r"C:\Program Files\X Antivirus\av.exe", Some(1)), Some("Security"));
         assert_eq!(lock("a.exe", None, Some(1), w), Some("Protected"));
         assert_eq!(l("chrome.exe", r"C:\Program Files\Google\Chrome\chrome.exe", Some(1)), None);
+    }
+    #[test]
+    fn ends_only_the_process_that_was_checked() {
+        let mut c = std::process::Command::new(crate::win::windir().join(r"System32\cmd.exe")).stdin(std::process::Stdio::piped()).spawn().unwrap();
+        let started = list().unwrap().into_iter().find(|p| p.pid == c.id()).unwrap().started;
+        assert!(terminate(c.id(), started + 100).is_err());
+        assert!(c.try_wait().unwrap().is_none());
+        terminate(c.id(), started).unwrap();
+        assert_eq!(c.wait().unwrap().code(), Some(1));
     }
     #[test]
     fn never_ends_itself_or_a_reused_pid() {

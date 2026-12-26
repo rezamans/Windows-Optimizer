@@ -165,6 +165,14 @@ pub fn apply(ids: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// The history file can be edited by other programs, so undo touches only settings this app knows.
+fn known(s: &Saved) -> bool {
+    match s {
+        Saved::Reg { path, name, new, .. } => ALL.iter().flat_map(|t| t.regs).any(|(p, n, v)| p == path && n == name && raw(v) == *new),
+        Saved::Power { new, .. } => new == HIGH_PERF,
+    }
+}
+
 /// Ok(false) means the value was changed by someone else since, so it is left alone.
 fn restore(s: &Saved) -> Result<bool, String> {
     match s {
@@ -193,6 +201,9 @@ fn restore(s: &Saved) -> Result<bool, String> {
 
 pub fn undo(id: u64) -> Result<String, String> {
     let e = history::load()?.into_iter().find(|e| e.id == id && !e.undone && !e.saved.is_empty()).ok_or("This change cannot be undone")?;
+    if !e.saved.iter().all(known) {
+        return Err("This history entry was altered, so it was not used".into());
+    }
     let mut left = 0;
     let mut failed = vec![];
     for s in e.saved.iter().rev() {
@@ -245,6 +256,17 @@ mod tests {
         assert_eq!(snap(), before);
         assert!(undo(id).is_err());
         history::remove(id).unwrap();
+    }
+    #[test]
+    fn altered_history_is_refused() {
+        assert!(!known(&reg("a", None, 0)));
+        let (p, n, v) = &ALL[0].regs[0];
+        let mut s = Saved::Reg { path: p.to_string(), name: n.to_string(), old: None, new: raw(v) };
+        assert!(known(&s));
+        if let Saved::Reg { path, .. } = &mut s {
+            *path = r"Software\Microsoft\Windows\CurrentVersion\Run".into();
+        }
+        assert!(!known(&s));
     }
     #[test]
     fn unknown_ids_and_bad_plans_are_refused() {
