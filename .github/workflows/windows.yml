@@ -1,0 +1,29 @@
+name: Windows build and tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update Rust
+        run: rustup update stable
+      - name: Run tests
+        run: cargo test
+      - name: Build release executable
+        run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-optimizer-unsigned
+          path: src-tauri/target/release/windows-optimizer.exe
+          if-no-files-found: error
+          retention-days: 7
