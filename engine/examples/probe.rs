@@ -1,0 +1,16 @@
+//! Prints the real read-only answers as JSON. Handy for bug reports: cargo run -p engine --example probe
+use serde_json::json;
+use engine::*;
+fn main() {
+    let r = |x: Result<serde_json::Value, String>| x.unwrap_or_else(|e| json!({ "error": e }));
+    println!("{}", json!({
+        "build": win::build_number(),
+        "get_metrics": r(metrics::read().map(|m| json!(m))),
+        "list_tweaks": tweaks::list(),
+        "scan_junk": r(junk::scan().map(|m| json!(m))),
+        "list_startup": r(startup::list().map(|m| json!(m))),
+        "list_processes": r(procs::list().map(|m| json!(m))),
+        "list_history": r(history::views().map(|m| json!(m))),
+        "list_drivers": r(drivers::installed()),
+    }));
+}

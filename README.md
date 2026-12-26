@@ -1,35 +1,54 @@
 # Windows Optimizer
-A local-first Windows health, performance, driver inventory and maintenance platform.
 
-**Development baseline v0.1.0. Not production-ready.** The approved concept uses a distinctive dark violet/cyan desktop interface, with a Rust/Tauri backend. No gaming features, automatic cleanup, forced driver updates, security disabling or process termination are included.
+A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tauri 2.
 
-## Implemented
-- CPU and memory sampling, detected drive capacity, aggregate adapter throughput, and a live chart.
-- Read-only process inventory (PID, name, CPU and memory).
-- Bounded read-only local temporary-file scan.
-- Installed Windows driver inventory from Win32_PnPSignedDriver, requested explicitly by the user.
-- Health assessment with observations and explainable recommendations, not an invented score.
-- UI navigation and clearly labeled planned modules.
+- **Home and Performance**: live processor, memory, drive and network readings
+- **Optimize**: reversible settings, each with its effect and its cost, measured before and after. If nothing improved, the app says so
+- **Cleanup**: your temporary files, browser cache, crash reports and Recycle Bin, only after you confirm
+- **Startup apps**: switch apps off at sign-in without removing them
+- **Drivers**: what is installed, and what Windows Update offers for your hardware
+- **Processes**: search and end apps. Windows, services, security and VPN processes are protected
+- **History**: what the app did, with undo for settings
 
-The driver inventory does not yet discover or install updates. A recent-looking date does not establish compatibility. Next: official Microsoft Windows Update and OEM sources, signature/rank checks, user approval and supported rollback.
+## Install
 
-## Development
-Install Rust stable (Windows MSVC), Microsoft C++ Build Tools and WebView2 as described in the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
-From the repository root:
+Download `Windows-Optimizer-Setup.exe` from Releases. It installs for your account only and needs no administrator rights. The installer is **not code-signed yet**, so SmartScreen may warn on first run. Compare the file with `SHA256SUMS.txt`:
+
 ```powershell
-cd src-tauri
-cargo run
+Get-FileHash .\Windows-Optimizer-Setup.exe
 ```
-The interface uses no package manager or CDN. Opening ui/index.html by itself shows the offline layout, never simulated live metrics. Windows CI builds and tests the project and makes a development executable available as a workflow artifact when successful.
 
-## Safety
-No administrator privileges are requested, no system configuration is modified, and no telemetry is sent. The only shell invocation is a fixed, read-only PowerShell hardware inventory query with timeout and bounded output. System and process information are displayed locally only. A temporary-file scan is an estimate; no deletion is implemented.
+## What it never does
 
-## Roadmap
-1. Validate the read-only diagnostic build on Windows 10/11.
-2. Add startup inventory and protected process policies.
-3. Build official driver discovery and software updates.
-4. Add independently reviewed, explicit-confirmation maintenance actions, rollback and audit history.
-5. Security review, dependency auditing, benchmark and signed release.
+- It does not run as administrator, and it has no telemetry, account or ads
+- It does not touch Defender, the firewall, Windows Update settings, group policy or services
+- It does not clean the registry, trim memory or install drivers. Driver installs are left to Windows Update
+- It does not follow links out of the folders it cleans, and it skips the cache of browsers that are open
 
-Upstream materials are references only at this stage. See docs/UPSTREAM.md. No third-party optimizer source is copied into this baseline. License for the project's own code is not selected yet; do not publish this private repository without the owner's decision.
+The app itself contacts no server. "Check Windows Update" asks Windows Update on your PC.
+
+## Known limits
+
+- Early version. Try it on a test PC first
+- Startup apps installed from the Microsoft Store, and apps that start for all users, are changed in Windows itself
+- Deleted files cannot be restored; undo covers settings only
+
+## Develop
+
+| Folder | What it holds |
+| --- | --- |
+| `engine/` | Everything the app reads or changes, with tests |
+| `src-tauri/` | The window and the list of commands the interface may call |
+| `ui/` | The interface: HTML, CSS and JavaScript, no build step. Open `ui/index.html` in a browser to see it with sample data |
+
+Needs Rust 1.95 or newer (MSVC) and Node.js.
+
+```powershell
+cargo test -p engine --lib -- --include-ignored --test-threads=1
+npx @tauri-apps/cli@2 dev
+npx @tauri-apps/cli@2 build
+```
+
+`cargo run -p engine --example probe` prints everything the engine reads as JSON. It includes program names and paths, so look it over before sharing.
+
+To publish: raise the version in `src-tauri/tauri.conf.json`, then run the **Build** workflow with "release" ticked.

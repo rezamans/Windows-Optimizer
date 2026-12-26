@@ -1,6 +1,8 @@
 [package]
 name = "windows-optimizer"
-version = "0.1.0"
+version = "0.2.0"
+description = "Honest system health and maintenance for Windows 11"
+authors = ["Reza Mansouri"]
 edition = "2021"
 publish = false
 
@@ -8,11 +10,7 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+engine = { path = "../engine" }
 tauri = { version = "2", features = [] }
-serde = { version = "1", features = ["derive"] }
+tauri-plugin-single-instance = "2"
 serde_json = "1"
-sysinfo = "=0.33.1"
-
-[profile.release]
-lto = "thin"
-strip = true
