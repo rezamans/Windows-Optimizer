@@ -10,6 +10,9 @@ fn main() {
         "scan_junk": r(junk::scan().map(|m| json!(m))),
         "list_startup": r(startup::list().map(|m| json!(m))),
         "list_processes": r(procs::list().map(|m| json!(m))),
+        "get_live": r(procs::live(22).map(|m| json!(m))),
+        "get_timeline": { "points": [], "growing": [] },
+        "list_ports": r(who::ports().map(|m| json!(m))),
         "list_history": r(history::views().map(|m| json!(m))),
         "list_drivers": r(drivers::installed()),
     }));

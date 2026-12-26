@@ -1,9 +1,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use engine::{drivers, history, junk, metrics, procs, startup, tweaks, win};
+use engine::{drivers, history, junk, metrics, procs, startup, timeline, tweaks, who, win};
 
 type Res<T> = Result<T, String>;
 
+/// Checked by every command that changes something, so the interface cannot skip it.
+fn may_change() -> Res<()> {
+    if win::read_only() { Err("Your organization has made this app read-only".into()) } else { Ok(()) }
+}
+
 // Every command the interface can call. Nothing here runs elevated.
+#[tauri::command(async)]
+fn is_read_only() -> bool {
+    win::read_only()
+}
 #[tauri::command(async)]
 fn get_metrics() -> Res<metrics::Metrics> {
     metrics::read()
@@ -14,6 +23,7 @@ fn list_tweaks() -> Vec<tweaks::View> {
 }
 #[tauri::command(async)]
 fn apply_tweaks(ids: Vec<String>) -> Res<Vec<metrics::Change>> {
+    may_change()?;
     let before = metrics::baseline()?;
     tweaks::apply(&ids)?;
     std::thread::sleep(std::time::Duration::from_secs(4));
@@ -25,6 +35,7 @@ fn scan_junk() -> Res<Vec<junk::Item>> {
 }
 #[tauri::command(async)]
 fn clean_junk(ids: Vec<String>) -> Res<junk::Cleaned> {
+    may_change()?;
     junk::clean(&ids)
 }
 #[tauri::command(async)]
@@ -33,6 +44,7 @@ fn list_startup() -> Res<Vec<startup::Item>> {
 }
 #[tauri::command(async)]
 fn set_startup(id: String, on: bool) -> Res<()> {
+    may_change()?;
     startup::set(&id, on)
 }
 #[tauri::command(async)]
@@ -41,6 +53,7 @@ fn list_processes() -> Res<Vec<procs::Item>> {
 }
 #[tauri::command(async)]
 fn end_process(pid: u32, started: u64) -> Res<()> {
+    may_change()?;
     procs::end(pid, started)
 }
 #[tauri::command(async)]
@@ -61,7 +74,28 @@ fn list_history() -> Res<Vec<history::View>> {
 }
 #[tauri::command(async)]
 fn undo_action(id: u64) -> Res<String> {
+    may_change()?;
     tweaks::undo(id)
+}
+#[tauri::command(async)]
+fn get_live() -> Res<procs::Live> {
+    procs::live(22)
+}
+#[tauri::command(async)]
+fn get_timeline() -> Res<timeline::Timeline> {
+    timeline::get()
+}
+#[tauri::command(async)]
+fn list_ports() -> Res<Vec<who::Port>> {
+    who::ports()
+}
+#[tauri::command(async)]
+fn file_holders(path: String) -> Res<Vec<who::Holder>> {
+    who::holders(&path)
+}
+#[tauri::command(async)]
+fn pick_file() -> Option<String> {
+    who::pick()
 }
 
 fn main() {
@@ -69,6 +103,7 @@ fn main() {
         win::message("Windows Optimizer needs Windows 11.");
         return;
     }
+    timeline::start();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             use tauri::Manager;
@@ -79,7 +114,8 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_updates, list_history, undo_action
+            list_processes, end_process, list_drivers, check_drivers, open_updates, list_history, undo_action,
+            is_read_only, get_live, get_timeline, list_ports, file_holders, pick_file
         ])
         .run(tauri::generate_context!())
         .expect("could not start the window");

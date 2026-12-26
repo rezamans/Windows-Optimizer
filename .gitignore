@@ -1,5 +1,4 @@
-/src-tauri/target/
+/target/
 /src-tauri/gen/
 *.log
 *.user
-/src-tauri/icons/icon.ico

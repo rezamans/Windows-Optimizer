@@ -7,6 +7,9 @@ A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tau
 - **Cleanup**: your temporary files, browser cache, crash reports and Recycle Bin, only after you confirm
 - **Startup apps**: switch apps off at sign-in without removing them
 - **Drivers**: what is installed, and what Windows Update offers for your hardware
+- **Live map**: every program as a glass block. Ground is memory, height is processor, bare ground is free memory
+- **Slow moments**: go back over the last hour and see what was busy, plus programs whose memory keeps growing. Kept in memory only
+- **File or port in use**: the program behind "file is in use" or a busy port
 - **Processes**: search and end apps. Windows, services, security and VPN processes are protected
 - **History**: what the app did, with undo for settings
 
@@ -18,17 +21,31 @@ Download `Windows-Optimizer-Setup.exe` from Releases. It installs for your accou
 Get-FileHash .\Windows-Optimizer-Setup.exe
 ```
 
+## For a company
+
+An administrator can make the app read-only on a PC. Every page still works, but nothing can be changed, cleaned or ended:
+
+```powershell
+New-Item 'HKLM:\Software\Policies\WindowsOptimizer' -Force
+Set-ItemProperty 'HKLM:\Software\Policies\WindowsOptimizer' ReadOnly 1 -Type DWord
+```
+
+Sign the installer with your own certificate before a wider rollout, and test it beside your security software first. The installer is per user, so run it as the person who will use it (`/S` installs silently).
+
 ## What it never does
 
 - It does not run as administrator, and it has no telemetry, account or ads
 - It does not touch Defender, the firewall, Windows Update settings, group policy or services
 - It does not clean the registry, trim memory or install drivers. Driver installs are left to Windows Update
+- It does not open network paths when looking up a file
 - Cleanup is off if you start it as administrator, and it does not follow links out of the folders it cleans, and it skips the cache of browsers that are open
 
 The app itself contacts no server. "Check Windows Update" asks Windows Update on your PC.
 
 ## Known limits
 
+- Slow moments covers only the time the app is open
+- Without administrator rights, Windows may not reveal every system program that holds a file
 - Early version. Try it on a test PC first
 - Startup apps installed from the Microsoft Store, and apps that start for all users, are changed in Windows itself
 - Deleted files cannot be restored; undo covers settings only

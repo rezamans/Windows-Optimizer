@@ -24,6 +24,24 @@ pub fn is_admin() -> bool {
     unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
 }
 
+/// An administrator can make the app read-only for everyone on a PC:
+/// `HKLM\\Software\\Policies\\WindowsOptimizer`, DWORD `ReadOnly` = 1.
+/// A value that is there but cannot be understood also counts as read-only.
+pub fn read_only() -> bool {
+    use winreg::{enums::*, RegKey};
+    let k = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(r"Software\Policies\WindowsOptimizer", KEY_READ | KEY_WOW64_64KEY);
+    match k {
+        Ok(k) => locked(k.get_value::<u32, _>("ReadOnly")),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+fn locked(v: std::io::Result<u32>) -> bool {
+    match v {
+        Ok(n) => n != 0,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// Local time as "2026-01-31 09:05".
 pub fn local_time() -> String {
     // SAFETY: the call only fills the zeroed struct it is given.
@@ -86,4 +104,16 @@ pub fn powershell(script: &'static str) -> Result<serde_json::Value, String> {
 
 pub fn open_optional_updates() -> Result<(), String> {
     Command::new(windir().join("explorer.exe")).arg("ms-settings:windowsupdate-optionalupdates").spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+    #[test]
+    fn an_unclear_policy_locks_the_app() {
+        assert!(!super::locked(Ok(0)) && super::locked(Ok(1)));
+        assert!(!super::locked(Err(Error::from(ErrorKind::NotFound))));
+        assert!(super::locked(Err(Error::from(ErrorKind::InvalidData))));
+        assert!(!super::read_only());
+    }
 }

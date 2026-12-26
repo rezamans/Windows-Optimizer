@@ -15,9 +15,43 @@ pub struct Item {
     mb: f64,
     pub lock: Option<&'static str>,
 }
+/// Who a process is, and whether it may be ended.
+#[derive(Serialize, Clone)]
+pub struct Brief {
+    pub pid: u32,
+    pub started: u64,
+    pub app: String,
+    pub lock: Option<&'static str>,
+}
+impl Brief {
+    pub fn unknown(pid: u32) -> Self {
+        Self { pid, started: 0, app: format!("Process {pid}"), lock: Some("Protected") }
+    }
+}
+pub struct Usage {
+    pub by: Brief,
+    pub cpu: f32,
+    pub mb: f64,
+    /// Memory only this process uses, which is what grows when a program leaks.
+    pub private_mb: f64,
+}
+pub struct Snapshot {
+    pub cpu: f32,
+    pub mem: f64,
+    pub all: Vec<Usage>,
+}
+#[cfg(test)]
+impl Snapshot {
+    pub fn sample(pid: u32) -> Self {
+        let by = Brief { pid, started: 1, app: "a".into(), lock: None };
+        Self { cpu: 1.0, mem: 1.0, all: vec![Usage { by, cpu: 1.0, mb: 1.0, private_mb: 1.0 }] }
+    }
+}
 static SYS: Mutex<Option<System>> = Mutex::new(None);
 
 fn refresh(s: &mut System) {
+    s.refresh_cpu_usage();
+    s.refresh_memory();
     s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu().with_memory().with_exe(UpdateKind::OnlyIfNotSet));
 }
 fn with<T>(f: impl FnOnce(&System) -> T) -> Result<T, String> {
@@ -75,8 +109,76 @@ fn lock_of(s: &System, pid: Pid) -> Option<&'static str> {
     lock(&p.name().to_string_lossy(), p.exe(), p.session_id().map(|x| x.as_u32()), &crate::win::windir())
 }
 
+fn brief(s: &System, pid: Pid) -> Option<Brief> {
+    let p = s.process(pid)?;
+    let name = p.name().to_string_lossy();
+    let app = name.strip_suffix(".exe").or(name.strip_suffix(".EXE")).unwrap_or(&name).to_string();
+    Some(Brief { pid: pid.as_u32(), started: p.start_time(), app, lock: lock_of(s, pid) })
+}
+pub fn briefs() -> Result<HashMap<u32, Brief>, String> {
+    with(|s| s.processes().keys().filter_map(|p| Some((p.as_u32(), brief(s, *p)?))).collect())
+}
+pub fn snapshot() -> Result<Snapshot, String> {
+    let cores = cores();
+    with(|s| Snapshot {
+        cpu: s.global_cpu_usage(),
+        mem: s.used_memory() as f64 / (s.total_memory() as f64).max(1.0) * 100.0,
+        all: s
+            .processes()
+            .iter()
+            .filter(|(pid, _)| pid.as_u32() != 0)
+            .filter_map(|(pid, p)| Some(Usage { by: brief(s, *pid)?, cpu: p.cpu_usage() / cores, mb: p.memory() as f64 / 1e6, private_mb: p.virtual_memory() as f64 / 1e6 }))
+            .collect(),
+    })
+}
+/// One program, however many processes it runs.
+#[derive(Serialize)]
+pub struct Group {
+    app: String,
+    cpu: f32,
+    mb: f64,
+    count: u32,
+    lock: Option<&'static str>,
+}
+#[derive(Serialize)]
+pub struct Live {
+    cpu: f32,
+    free_mb: f64,
+    total_mb: f64,
+    apps: Vec<Group>,
+    /// How many smaller programs are summed up in the last block.
+    others: usize,
+}
+/// The largest programs, any busy one, and the rest as a single block.
+pub fn live(most: usize) -> Result<Live, String> {
+    let s = snapshot()?;
+    let (free_mb, total_mb) = with(|s| (s.available_memory() as f64 / 1e6, s.total_memory() as f64 / 1e6))?;
+    let mut m: HashMap<String, Group> = HashMap::new();
+    for p in s.all {
+        let g = m.entry(p.by.app.clone()).or_insert(Group { app: p.by.app, cpu: 0.0, mb: 0.0, count: 0, lock: None });
+        g.cpu += p.cpu;
+        g.mb += p.mb;
+        g.count += 1;
+        g.lock = g.lock.or(p.by.lock);
+    }
+    let mut all: Vec<Group> = m.into_values().collect();
+    all.sort_by(|a, b| b.mb.total_cmp(&a.mb));
+    let (mut apps, mut rest) = (vec![], vec![]);
+    for (i, g) in all.into_iter().enumerate() {
+        if i < most || g.cpu >= 2.0 { apps.push(g) } else { rest.push(g) }
+    }
+    let others = rest.len();
+    if others > 0 {
+        apps.push(Group { app: "Other programs".into(), cpu: rest.iter().map(|g| g.cpu).sum(), mb: rest.iter().map(|g| g.mb).sum(), count: rest.iter().map(|g| g.count).sum(), lock: None });
+    }
+    Ok(Live { cpu: s.cpu, free_mb, total_mb, apps, others })
+}
+fn cores() -> f32 {
+    std::thread::available_parallelism().map_or(1, |n| n.get()) as f32
+}
+
 pub fn list() -> Result<Vec<Item>, String> {
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+    let cores = cores();
     with(|s| {
         let mut v: Vec<Item> = s
             .processes()
@@ -149,6 +251,13 @@ pub fn end(pid: u32, started: u64) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn live_map_sums_everything() {
+        let l = live(3).unwrap();
+        let total: u32 = l.apps.iter().map(|g| g.count).sum();
+        assert!(l.others == 0 || l.apps.last().unwrap().app == "Other programs");
+        assert!(total as usize >= l.apps.len() && l.total_mb >= l.free_mb && l.free_mb > 0.0);
+    }
     #[test]
     fn protects_by_kind() {
         let w = Path::new(r"C:\Windows");
