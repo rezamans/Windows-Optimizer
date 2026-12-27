@@ -10,7 +10,8 @@ A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tau
 - **Specifications**: what the PC is made of, without serial numbers
 - **Slow moments**: go back over the last hour and see what was busy, plus programs whose memory keeps growing. Kept in memory only
 - **File or port in use**: the program behind "file is in use" or a busy port
-- **Installed apps, Services, Users, Events**: read-only lists. Changes are left to the matching Windows page
+- **Services**: start a stopped service or restart a running one. Windows asks for permission each time; security services are never restarted
+- **Installed apps, Users, Events**: read-only lists. Changes are left to the matching Windows page
 
 **Take care of it**
 - **Optimize**: reversible settings, each with its effect and its cost, measured before and after. If nothing improved, the app says so
@@ -41,8 +42,8 @@ Sign the installer with your own certificate before a wider rollout, and test it
 
 ## What it never does
 
-- It does not run as administrator, and it has no telemetry, account or ads
-- It does not touch Defender, the firewall, Windows Update settings, group policy or services
+- It does not run as administrator. Only starting or restarting a service asks Windows for that right, for that one step. It has no telemetry, account or ads
+- It does not touch Defender, the firewall, Windows Update settings or group policy, and it never stops, disables or removes a service
 - It does not clean the registry, trim memory or install drivers. Driver installs are left to Windows Update
 - It does not open network paths when looking up a file or an icon
 - It does not collect command lines. One is read only when you open that process, and it is not stored

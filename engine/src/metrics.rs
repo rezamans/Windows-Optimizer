@@ -76,7 +76,7 @@ pub fn read() -> Result<Metrics, String> {
         mem_used: round1(used / GB),
         mem_total: round1(total / GB),
         disk: 100.0 - free as f64 / size as f64 * 100.0,
-        disk_free: (free as f64 / GB) as u64,
+        disk_free: (free as f64 / GB).round() as u64,
         net: (down + up) as f64 * 8.0 / 1e6 / secs,
         down: down as f64 / secs,
         up: up as f64 / secs,

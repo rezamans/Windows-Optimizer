@@ -61,6 +61,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button,[data-p
  else if(D.pid){if(D.of){F.open.has(D.of)?F.open.delete(D.of):F.open.add(D.of);drawProcs()}else inspect(+D.pid)}
  else act(async()=>{
   if(D.w)await call('open',{page:D.w});
+  if(D.sv){const s=facts.services.find(x=>x.name===D.sv),go=s.offer==='start'?'Start':'Restart';if(doing||!await ask(go+' '+s.title+'?',`<p class="dim">${go==='Restart'?'Programs that use it may pause or lose their connection. Services that depend on it restart too. ':''}Windows asks for permission next. This app itself keeps no administrator rights.</p>`,go))return;
+   doing=s.name;if(cur==='services')drawList();try{await call('service',{name:s.name,step:s.offer});toast(s.title+(go==='Start'?' started':' restarted'))}finally{doing='';try{facts.services=await call('facts',{what:'services'})}catch{/* the old list stays */}if(cur==='services')drawList()}}
   if(D.fresh){delete facts[D.fresh];await show(D.fresh)}
   if(b.id==='cp'){const t=list(facts.hardware).map(x=>`${x.group}: ${x.name}: ${x.value}`).join('\n');await navigator.clipboard.writeText(t);toast('Copied')}
   if(D.k){const p=(cur==='processes'?PROCS:cur==='who'&&b.closest('#pt')?ports:own).find(x=>x.pid==D.k);if(await ask('End '+p.app+'?','<p class="dim">Unsaved work in this app will be lost.</p>','End process')){await call('end',{pid:p.pid,started:p.started});toast(p.app+' ended');if(cur==='processes')await loadProcs(true);if(cur==='timeline')loadTl();if(cur==='who'){if($('#fr').children.length)findFile();await loadPorts()}}}

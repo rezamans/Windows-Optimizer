@@ -9,6 +9,7 @@ pub mod icon;
 pub mod junk;
 pub mod metrics;
 pub mod procs;
+pub mod services;
 pub mod startup;
 pub mod timeline;
 pub mod tweaks;

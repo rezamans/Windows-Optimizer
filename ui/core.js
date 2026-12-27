@@ -1,7 +1,7 @@
 // The shell around every page: commands, live strip, navigation, quick search, status line.
 // Each name is a Rust command in src-tauri/src/main.rs. In a plain browser sample.js answers instead.
 // A failed command shows an error, never sample numbers.
-const CMD={metrics:'get_metrics',tweaks:'list_tweaks',apply:'apply_tweaks',junk:'scan_junk',clean:'clean_junk',startup:'list_startup',setStartup:'set_startup',procs:'list_processes',detail:'process_detail',end:'end_process',drivers:'list_drivers',offered:'check_drivers',open:'open_page',facts:'get_facts',history:'list_history',undo:'undo_action',locked:'is_read_only',live:'get_live',icon:'get_icon',timeline:'get_timeline',ports:'list_ports',holders:'file_holders',pick:'pick_file'};
+const CMD={metrics:'get_metrics',tweaks:'list_tweaks',apply:'apply_tweaks',junk:'scan_junk',clean:'clean_junk',startup:'list_startup',setStartup:'set_startup',procs:'list_processes',detail:'process_detail',end:'end_process',drivers:'list_drivers',offered:'check_drivers',open:'open_page',facts:'get_facts',service:'run_service',history:'list_history',undo:'undo_action',locked:'is_read_only',live:'get_live',icon:'get_icon',timeline:'get_timeline',ports:'list_ports',holders:'file_holders',pick:'pick_file'};
 const T=window.__TAURI__?.core;
 const call=async(k,a={})=>{if(!T)return structuredClone(window.SAMPLE[k](a));return T.invoke(CMD[k],a)};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],view=$('#view'),dlg=$('#dlg');
@@ -12,7 +12,7 @@ const bytes=b=>{let i=0;while(b>=1000&&i<4){b/=1024;i++}return (i<2||b>=100?Math
 const rate=b=>bytes(+b||0)+'/s',pc=(v,d=0)=>(+v).toFixed(d)+'%';
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const lasted=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d} d ${h} h`:h?`${h} h ${m} min`:`${m} min`};
-let tt;const toast=m=>{$('#toast').textContent=m;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',3500)};
+let tt;const toast=(m,ms=3500)=>{$('#toast').textContent=m;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',ms)};
 const ask=(title,body,yes)=>new Promise(r=>{dlg.className='';dlg.innerHTML=`<h2>${e(title)}</h2>${body}<div class="act"><button class="btn q" value="">Cancel</button><button class="btn" value="1">${e(yes)}</button></div>`;dlg.returnValue='';dlg.querySelectorAll('button').forEach(b=>b.onclick=()=>dlg.close(b.value));dlg.onclose=()=>r(!!dlg.returnValue);dlg.showModal()});
 const head=(t,p,x='')=>`<header><div><h1>${t}</h1>${p?`<p>${p}</p>`:''}</div>${x?`<div class="tools">${x}</div>`:''}</header>`;
 const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;

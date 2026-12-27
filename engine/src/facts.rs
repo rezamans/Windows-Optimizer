@@ -22,7 +22,7 @@ const DISKS: &str = r"$d=@(try{Get-PhysicalDisk|Sort-Object{[int]$_.DeviceId}|Fo
 $v=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3 or DriveType=2'|Where-Object{$_.Size}|ForEach-Object{[pscustomobject]@{drive=[string]$_.DeviceID;label=[string]$_.VolumeName;fs=[string]$_.FileSystem;size=[double]$_.Size;free=[double]$_.FreeSpace}})
 ConvertTo-Json -InputObject ([pscustomobject]@{disks=$d;volumes=$v}) -Compress -Depth 4";
 
-const SERVICES: &str = r"$d=@(Get-CimInstance Win32_Service|ForEach-Object{[pscustomobject]@{name=[string]$_.Name;title=[string]$_.DisplayName;running=($_.State -eq 'Running');start=[string]$_.StartMode;pid=[int]$_.ProcessId;about=[string]$_.Description}});ConvertTo-Json -InputObject $d -Compress";
+const SERVICES: &str = r"$d=@(Get-CimInstance Win32_Service|ForEach-Object{[pscustomobject]@{name=[string]$_.Name;title=[string]$_.DisplayName;running=($_.State -eq 'Running');start=[string]$_.StartMode;pid=[int]$_.ProcessId;about=[string]$_.Description;stop=[bool]$_.AcceptStop;path=[string]$_.PathName}});ConvertTo-Json -InputObject $d -Compress";
 
 const NETWORK: &str = r"$c=@{};Get-CimInstance Win32_NetworkAdapterConfiguration|ForEach-Object{$c[[int]$_.Index]=$_}
 $d=@(Get-CimInstance Win32_NetworkAdapter|Where-Object{$_.NetConnectionID}|ForEach-Object{$x=$c[[int]$_.Index];[pscustomobject]@{name=[string]$_.NetConnectionID;device=[string]$_.Name;up=($_.NetConnectionStatus -eq 2);speed=$(if($_.NetConnectionStatus -eq 2 -and $_.Speed -and $_.Speed -lt 1e15){[double]$_.Speed}else{0});ip=@($x.IPAddress|Where-Object{$_});gateway=@($x.DefaultIPGateway|Where-Object{$_});dns=@($x.DNSServerSearchOrder|Where-Object{$_});dhcp=[bool]$x.DHCPEnabled}});ConvertTo-Json -InputObject $d -Compress -Depth 4";
@@ -73,7 +73,7 @@ pub fn get(what: &str) -> Result<Value, String> {
     match what {
         "hardware" => ps(HARDWARE),
         "disks" => ps(DISKS),
-        "services" => ps(SERVICES),
+        "services" => ps(SERVICES).map(crate::services::with_offers),
         "network" => ps(NETWORK),
         "users" => ps(USERS),
         "events" => ps(EVENTS),
@@ -96,7 +96,7 @@ mod tests {
     fn reads_this_pc() {
         let list = |w: &str| get(w).unwrap_or_else(|e| panic!("{w}: {e}")).as_array().unwrap_or_else(|| panic!("{w} is not a list")).clone();
         assert!(list("hardware").iter().any(|x| x["group"] == "Processor"));
-        assert!(list("services").iter().any(|x| x["running"] == true));
+        assert!(list("services").iter().any(|x| x["running"] == true && x["offer"] == "restart" && x["path"].is_null()));
         assert!(!list("network").is_empty() && !list("users").is_empty());
         list("events");
         let d = get("disks").unwrap();
