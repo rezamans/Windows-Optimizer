@@ -2,6 +2,7 @@
 //! Serial numbers are left out on purpose, so a screenshot is safe to share.
 use serde::Serialize;
 use serde_json::Value;
+use std::path::PathBuf;
 use winreg::{enums::*, RegKey, HKEY};
 
 const HARDWARE: &str = r"function G($c){@(Get-CimInstance $c -ErrorAction SilentlyContinue)}
@@ -27,34 +28,106 @@ const SERVICES: &str = r"$d=@(Get-CimInstance Win32_Service|ForEach-Object{[pscu
 const NETWORK: &str = r"$c=@{};Get-CimInstance Win32_NetworkAdapterConfiguration|ForEach-Object{$c[[int]$_.Index]=$_}
 $d=@(Get-CimInstance Win32_NetworkAdapter|Where-Object{$_.NetConnectionID}|ForEach-Object{$x=$c[[int]$_.Index];[pscustomobject]@{name=[string]$_.NetConnectionID;device=[string]$_.Name;up=($_.NetConnectionStatus -eq 2);speed=$(if($_.NetConnectionStatus -eq 2 -and $_.Speed -and $_.Speed -lt 1e15){[double]$_.Speed}else{0});ip=@($x.IPAddress|Where-Object{$_});gateway=@($x.DefaultIPGateway|Where-Object{$_});dns=@($x.DNSServerSearchOrder|Where-Object{$_});dhcp=[bool]$x.DHCPEnabled}});ConvertTo-Json -InputObject $d -Compress -Depth 4";
 
-const USERS: &str = r"$me=[Security.Principal.WindowsIdentity]::GetCurrent().Name;$a=@();try{$g=Get-LocalGroup -SID 'S-1-5-32-544';$a=@(Get-LocalGroupMember -Group $g|ForEach-Object{[string]$_.SID})}catch{}
-$d=@(Get-LocalUser|ForEach-Object{[pscustomobject]@{name=[string]$_.Name;full=[string]$_.FullName;about=[string]$_.Description;on=[bool]$_.Enabled;admin=($a -contains [string]$_.SID);me=($me -eq ($env:COMPUTERNAME+'\'+$_.Name));last=$(if($_.LastLogon){$_.LastLogon.ToString('yyyy-MM-dd HH:mm')}else{''})}});ConvertTo-Json -InputObject $d -Compress";
+const USERS: &str = r"$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$a=@();try{$a=@(Get-LocalGroupMember -SID 'S-1-5-32-544'|ForEach-Object{[string]$_.SID})}catch{}
+if(-not $a.Count){try{$a=@(([ADSI]('WinNT://./'+(Get-LocalGroup -SID 'S-1-5-32-544').Name+',group')).Invoke('Members')|ForEach-Object{(New-Object Security.Principal.SecurityIdentifier(([ADSI]$_).InvokeGet('objectSid'),0)).Value})}catch{}}
+$l=@(Get-CimInstance Win32_UserProfile|Where-Object{$_.Loaded}|ForEach-Object{[string]$_.SID})
+$d=@(Get-LocalUser|ForEach-Object{$s=[string]$_.SID;[pscustomobject]@{sid=$s;name=[string]$_.Name;full=[string]$_.FullName;about=[string]$_.Description;on=[bool]$_.Enabled;admin=($a -contains $s);me=($me -eq $s);signed=($l -contains $s);online=([string]$_.PrincipalSource -eq 'MicrosoftAccount');last=$(if($_.LastLogon){$_.LastLogon.ToString('yyyy-MM-dd HH:mm')}else{''})}});ConvertTo-Json -InputObject $d -Compress";
+
+const PROFILES: &str = r"$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$d=@(Get-CimInstance Win32_UserProfile|Where-Object{-not $_.Special}|ForEach-Object{$s=[string]$_.SID;$n='';try{$n=(New-Object Security.Principal.SecurityIdentifier($s)).Translate([Security.Principal.NTAccount]).Value}catch{};[pscustomobject]@{sid=$s;name=[string]$n;account=[bool]$n;path=[string]$_.LocalPath;loaded=[bool]$_.Loaded;me=($s -eq $me);last=$(if($_.LastUseTime){$_.LastUseTime.ToString('yyyy-MM-dd')}else{''})}});ConvertTo-Json -InputObject $d -Compress";
 
 const EVENTS: &str = r"$d=@(Get-WinEvent -FilterHashtable @{LogName='System','Application';Level=1,2;StartTime=(Get-Date).AddDays(-7)} -MaxEvents 200 -ErrorAction SilentlyContinue|ForEach-Object{$m=[string]$_.Message;[pscustomobject]@{when=$_.TimeCreated.ToString('yyyy-MM-dd HH:mm');log=[string]$_.LogName;source=[string]$_.ProviderName;id=[int]$_.Id;critical=($_.Level -eq 1);text=$m.Substring(0,[math]::Min(600,$m.Length))}});ConvertTo-Json -InputObject $d -Compress";
 
 #[derive(Serialize)]
 pub struct App {
+    /// Which registry list it is in, and its name there.
+    id: String,
     name: String,
     version: String,
     maker: String,
     /// As "2026-01-31", or empty.
     date: String,
     mb: f64,
+    /// False when it has to be removed in Programs and Features.
+    remove: bool,
+}
+const LISTS: [(&str, HKEY, u32); 3] = [("pc", HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), ("pc32", HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY), ("me", HKEY_CURRENT_USER, 0)];
+const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+/// The program and the arguments that remove an app. Only a program file on this PC is accepted, never a script.
+fn remover(key: &str, line: &str, msi: bool) -> Option<(PathBuf, String)> {
+    let sys = crate::win::windir().join("System32");
+    let code = |s: &str| {
+        let i = s.find('{')?;
+        let g = s.get(i..i + 38)?;
+        (g.ends_with('}') && g[1..37].bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')).then(|| g.to_string())
+    };
+    if msi || line.to_ascii_lowercase().contains("msiexec") {
+        return code(key).or_else(|| code(line)).map(|g| (sys.join("msiexec.exe"), format!("/x{g}")));
+    }
+    let line = line.trim();
+    let (file, args) = if let Some(r) = line.strip_prefix('"') {
+        r.split_once('"')?
+    } else {
+        let end = line.to_ascii_lowercase().find(".exe")? + 4;
+        (line.get(..end)?, line.get(end..)?)
+    };
+    if !args.is_empty() && !args.starts_with(' ') {
+        return None;
+    }
+    let path = if file.eq_ignore_ascii_case("rundll32.exe") { sys.join("rundll32.exe") } else { PathBuf::from(file) };
+    let ok = crate::win::on_this_pc(&path.to_string_lossy()) && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) && path.is_file();
+    ok.then(|| (path, args.trim().to_string()))
+}
+/// Opens the app's own uninstaller, which asks its own questions.
+pub fn uninstall(id: &str) -> Result<(), String> {
+    let (list, key) = id.split_once('|').ok_or("Unknown app")?;
+    let (_, hive, view) = LISTS.iter().find(|l| l.0 == list).ok_or("Unknown app")?;
+    if key.is_empty() || key.contains(['\\', '/']) {
+        return Err("Unknown app".into());
+    }
+    let k = RegKey::predef(*hive).open_subkey_with_flags(format!(r"{UNINSTALL}\{key}"), KEY_READ | view).map_err(|_| "This app is no longer installed")?;
+    let s = |n: &str| k.get_value::<String, _>(n).unwrap_or_default();
+    let (file, args) = remover(key, &s("UninstallString"), k.get_value::<u32, _>("WindowsInstaller").unwrap_or(0) == 1).ok_or("This app has to be removed in Programs and Features")?;
+    crate::win::open_program(&file, &args)?;
+    crate::history::add(format!("Opened the uninstaller of {}", s("DisplayName")), vec![]).map(|_| ())
+}
+/// Driver tools of other makers that are already on this PC. This app never downloads them.
+const TOOLS: [&str; 2] = ["Driver Booster", "Auslogics Driver Updater"];
+fn tools() -> Vec<(String, PathBuf)> {
+    let mut v: Vec<(String, PathBuf)> = vec![];
+    for (_, hive, view) in LISTS {
+        let Ok(k) = RegKey::predef(hive).open_subkey_with_flags(UNINSTALL, KEY_READ | view) else { continue };
+        for a in k.enum_keys().flatten().filter_map(|n| k.open_subkey_with_flags(n, KEY_READ | view).ok()) {
+            let s = |n: &str| a.get_value::<String, _>(n).unwrap_or_default();
+            let Some(name) = TOOLS.iter().find(|t| s("DisplayName").starts_with(*t)) else { continue };
+            let icon = s("DisplayIcon");
+            let file = icon.trim_matches('"').split(',').next().unwrap_or_default().trim_matches('"');
+            let p = PathBuf::from(file);
+            if crate::win::on_this_pc(file) && file.to_ascii_lowercase().ends_with(".exe") && p.is_file() && !v.iter().any(|x| x.0 == *name) {
+                v.push((name.to_string(), p));
+            }
+        }
+    }
+    v
+}
+pub fn open_tool(name: &str) -> Result<(), String> {
+    let t = tools().into_iter().find(|t| t.0 == name).ok_or("This tool is not on this PC")?;
+    crate::win::open_program(&t.1, "")
 }
 fn apps() -> Vec<App> {
-    const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-    let at: [(HKEY, u32); 3] = [(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY), (HKEY_CURRENT_USER, 0)];
     let mut v = vec![];
-    for (hive, view) in at {
-        let Ok(k) = RegKey::predef(hive).open_subkey_with_flags(KEY, KEY_READ | view) else { continue };
-        for a in k.enum_keys().flatten().filter_map(|n| k.open_subkey_with_flags(n, KEY_READ | view).ok()) {
+    for (list, hive, view) in LISTS {
+        let Ok(k) = RegKey::predef(hive).open_subkey_with_flags(UNINSTALL, KEY_READ | view) else { continue };
+        for (key, a) in k.enum_keys().flatten().filter_map(|n| Some((n.clone(), k.open_subkey_with_flags(n, KEY_READ | view).ok()?))) {
             let s = |n: &str| a.get_value::<String, _>(n).unwrap_or_default().trim().to_string();
             let name = s("DisplayName");
             // Parts of Windows and updates of other apps are hidden, as in Windows Settings.
             if name.is_empty() || a.get_value::<u32, _>("SystemComponent").unwrap_or(0) == 1 || !s("ParentKeyName").is_empty() {
                 continue;
             }
-            v.push(App { name, version: s("DisplayVersion"), maker: s("Publisher"), date: date(&s("InstallDate")), mb: a.get_value::<u32, _>("EstimatedSize").unwrap_or(0) as f64 / 1024.0 });
+            let n = |n: &str| a.get_value::<u32, _>(n).unwrap_or(0);
+            let remove = n("NoRemove") != 1 && remover(&key, &s("UninstallString"), n("WindowsInstaller") == 1).is_some();
+            v.push(App { id: format!("{list}|{key}"), remove, name, version: s("DisplayVersion"), maker: s("Publisher"), date: date(&s("InstallDate")), mb: a.get_value::<u32, _>("EstimatedSize").unwrap_or(0) as f64 / 1024.0 });
         }
     }
     v.sort_by_key(|a| (a.name.to_lowercase(), a.version.clone()));
@@ -75,7 +148,10 @@ pub fn get(what: &str) -> Result<Value, String> {
         "disks" => ps(DISKS),
         "services" => ps(SERVICES).map(crate::services::with_offers),
         "network" => ps(NETWORK),
-        "users" => ps(USERS),
+        "tools" => Ok(serde_json::json!(tools().into_iter().map(|t| t.0).collect::<Vec<_>>())),
+        "problems" => crate::drivers::problems(),
+        "users" => ps(USERS).map(crate::users::with_steps),
+        "profiles" => ps(PROFILES).map(crate::users::with_removable),
         "events" => ps(EVENTS),
         "apps" => serde_json::to_value(apps()).map_err(|e| e.to_string()),
         _ => Err("Unknown page".into()),
@@ -85,6 +161,20 @@ pub fn get(what: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_program_on_this_pc_can_remove_an_app() {
+        let sys = crate::win::windir().join("System32");
+        let cmd = sys.join("cmd.exe").to_string_lossy().into_owned();
+        let g = "{90160000-008C-0000-1000-0000000FF1CE}";
+        assert_eq!(remover(g, "MsiExec.exe /I{00000000-0000-0000-0000-000000000000}", true), Some((sys.join("msiexec.exe"), format!("/x{g}"))));
+        assert_eq!(remover("a", &format!("MsiExec.exe /X{g} & calc"), false), Some((sys.join("msiexec.exe"), format!("/x{g}"))));
+        assert_eq!(remover("a", &format!("\"{cmd}\" /remove \"x y\""), false), Some((PathBuf::from(&cmd), "/remove \"x y\"".into())));
+        assert_eq!(remover("a", &format!("{cmd} --x"), false), Some((PathBuf::from(&cmd), "--x".into())));
+        for bad in ["", r"\\server\a\un.exe /x", r"C:\none\un.exe", "un.exe /x", r#""C:\a.cmd""#, "msiexec /x{nope}"] {
+            assert!(remover("a", bad, false).is_none(), "{bad}");
+        }
+        assert!(uninstall("pc|no such app").is_err() && uninstall(r"pc|..\Run").is_err() && uninstall("x|a").is_err());
+    }
     #[test]
     fn only_known_pages_answer() {
         assert!(get("hardware; calc").is_err());
@@ -99,6 +189,8 @@ mod tests {
         assert!(list("services").iter().any(|x| x["running"] == true && x["offer"] == "restart" && x["path"].is_null()));
         assert!(!list("network").is_empty() && !list("users").is_empty());
         list("events");
+        assert!(list("users").iter().any(|u| u["me"] == true && u["steps"].as_array().is_some_and(|s| s.is_empty())));
+        assert!(list("profiles").iter().any(|p| p["me"] == true && p["remove"] == false));
         let d = get("disks").unwrap();
         assert!(d["disks"].is_array() && d["volumes"].as_array().unwrap().iter().any(|v| v["size"].as_f64() > v["free"].as_f64()));
     }

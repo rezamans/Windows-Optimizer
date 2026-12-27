@@ -35,38 +35,62 @@ pub fn plain(name: &str) -> bool {
 /// Only modules from Windows' own folder are loaded, so nothing in the person's folders can use the permission.
 /// `step` is built only from fixed text, numbers and names that passed `plain`. Returns the Windows error number, 0 when it worked.
 pub fn elevated(step: &str) -> Result<u32, String> {
-    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED, WAIT_OBJECT_0};
-    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
-    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NO_CONSOLE, SHELLEXECUTEINFOW};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE};
+    elevated_for(step, 90)
+}
+/// The same, for steps that take longer.
+pub fn elevated_for(step: &str, seconds: u32) -> Result<u32, String> {
     if step.contains(['"', '\n', '\r']) || step.len() > 6000 {
         return Err("This step cannot be passed on safely".into());
     }
     let args = format!("-NoProfile -NonInteractive -Command \"$env:PSModulePath=$PSHOME+'\\Modules';try{{{step};exit 0}}catch{{$e=$_.Exception;while($e.InnerException){{$e=$e.InnerException}};if($e.NativeErrorCode){{exit $e.NativeErrorCode}};exit 1}}\"");
-    let (verb, dir) = (wide("runas"), windir().join("System32"));
-    let (file, args, dir) = (wide(&dir.join(r"WindowsPowerShell\v1.0\powershell.exe").to_string_lossy()), wide(&args), wide(&dir.to_string_lossy()));
+    launch(&windir().join(r"System32\WindowsPowerShell\v1.0\powershell.exe"), &args, true, false, seconds)?.ok_or("Windows did not report what happened".into())
+}
+/// Opens one of Windows' own console programs with administrator rights, where the person types.
+/// Used for passwords, so that this app never sees one.
+pub fn elevated_console(program: &str, args: &str) -> Result<u32, String> {
+    console(program, args, true, 600)
+}
+/// Opens a program the way a double click does, and does not wait for it.
+pub fn open_program(file: &std::path::Path, args: &str) -> Result<(), String> {
+    launch(file, args, false, true, 0).map(|_| ())
+}
+/// Runs one of Windows' own console programs in a window the person can watch and close.
+pub fn console(program: &str, args: &str, admin: bool, seconds: u32) -> Result<u32, String> {
+    launch(&windir().join("System32").join(program), args, admin, true, seconds)?.ok_or("Windows did not report what happened".into())
+}
+/// None means the program was opened and nothing was waited for.
+fn launch(file: &std::path::Path, args: &str, admin: bool, visible: bool, seconds: u32) -> Result<Option<u32>, String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NO_CONSOLE, SHELLEXECUTEINFOW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE, SW_SHOWNORMAL};
+    let (verb, dir) = (wide(if admin { "runas" } else { "open" }), file.parent().unwrap_or(file).to_path_buf());
+    let (file, args, dir) = (wide(&file.to_string_lossy()), wide(args), wide(&dir.to_string_lossy()));
     // SAFETY: every string ends in zero and outlives the call; the process handle is checked and closed once.
     unsafe {
         let mut i: SHELLEXECUTEINFOW = std::mem::zeroed();
         i.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
-        i.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NO_CONSOLE;
+        i.fMask = SEE_MASK_NOCLOSEPROCESS | if visible { 0 } else { SEE_MASK_NO_CONSOLE };
         i.hwnd = GetForegroundWindow();
         i.lpVerb = verb.as_ptr();
         i.lpFile = file.as_ptr();
         i.lpParameters = args.as_ptr();
         i.lpDirectory = dir.as_ptr();
-        i.nShow = SW_HIDE;
+        i.nShow = if visible { SW_SHOWNORMAL } else { SW_HIDE };
         if ShellExecuteExW(&mut i) == 0 {
-            return Err(if GetLastError() == ERROR_CANCELLED { "Nothing was changed, because permission was not given".into() } else { "Windows could not ask for permission".into() });
+            return Err(if GetLastError() == ERROR_CANCELLED { "Nothing was changed, because permission was not given".into() } else { "Windows could not open this".into() });
         }
-        if i.hProcess.is_null() {
-            return Err("Windows did not report what happened".into());
+        if i.hProcess.is_null() || seconds == 0 {
+            if !i.hProcess.is_null() {
+                CloseHandle(i.hProcess);
+            }
+            return Ok(None);
         }
-        let done = WaitForSingleObject(i.hProcess, 90_000) == WAIT_OBJECT_0;
+        let done = WaitForSingleObject(i.hProcess, seconds * 1000) == WAIT_OBJECT_0;
         let mut code = 1;
         let read = GetExitCodeProcess(i.hProcess, &mut code) != 0;
         CloseHandle(i.hProcess);
-        if done && read { Ok(code) } else { Err("This is taking longer than 90 seconds. Refresh to see the result".into()) }
+        if done && read { Ok(Some(code)) } else { Err("This is taking longer than expected. Refresh to see the result".into()) }
     }
 }
 
@@ -154,6 +178,13 @@ pub fn powershell(script: &'static str) -> Result<serde_json::Value, String> {
     serde_json::from_str(text).map_err(|e| format!("Unexpected answer from Windows: {e}"))
 }
 
+/// Windows Home has no Local Users and Groups, so the simpler window opens there.
+fn manage_users() -> Result<(), String> {
+    use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+    let home = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion").and_then(|k| k.get_value::<String, _>("EditionID")).is_ok_and(|e| e.starts_with("Core"));
+    let sys = windir().join("System32");
+    if !home && sys.join("lusrmgr.msc").exists() { open_program(&sys.join("mmc.exe"), "lusrmgr.msc") } else { open_program(&sys.join("netplwiz.exe"), "") }
+}
 /// Opens the Windows page that makes a change this app leaves to Windows.
 pub fn open(page: &str) -> Result<(), String> {
     let arg = match page {
@@ -161,7 +192,9 @@ pub fn open(page: &str) -> Result<(), String> {
         "apps" => "ms-settings:appsfeatures".into(),
         "storage" => "ms-settings:storagesense".into(),
         "network" => "ms-settings:network-status".into(),
-        "users" => "ms-settings:otherusers".into(),
+        "users" => return manage_users(),
+        "programs" => return open_program(&windir().join(r"System32\control.exe"), "appwiz.cpl"),
+        "profiles" => return open_program(&windir().join(r"System32\SystemPropertiesAdvanced.exe"), ""),
         "services" | "events" => windir().join("System32").join(if page == "services" { "services.msc" } else { "eventvwr.msc" }).into_os_string(),
         _ => return Err("Unknown page".into()),
     };

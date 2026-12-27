@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use engine::{drivers, facts, history, icon, junk, metrics, procs, services, startup, timeline, tweaks, who, win};
+use engine::{backup, drivers, facts, history, icon, junk, metrics, procs, services, startup, tweaks, users, who, win};
 
 type Res<T> = Result<T, String>;
 
@@ -65,6 +65,49 @@ fn process_detail(pid: u32, started: u64) -> Res<procs::Detail> {
     procs::detail(pid, started)
 }
 #[tauri::command(async)]
+fn uninstall_app(id: String) -> Res<()> {
+    may_change()?;
+    facts::uninstall(&id)
+}
+#[tauri::command(async)]
+fn user_step(sid: String, step: String) -> Res<()> {
+    may_change()?;
+    users::run(&sid, &step)
+}
+#[tauri::command(async)]
+fn add_user(name: String) -> Res<()> {
+    may_change()?;
+    users::add(&name)
+}
+#[tauri::command(async)]
+fn remove_profile(sid: String) -> Res<()> {
+    may_change()?;
+    users::remove_profile(&sid)
+}
+#[tauri::command(async)]
+fn pick_folder() -> Option<String> {
+    backup::pick()
+}
+#[tauri::command(async)]
+fn backup_profile(sid: String, folder: String) -> Res<backup::Done> {
+    may_change()?;
+    backup::run(&sid, &folder)
+}
+#[tauri::command(async)]
+fn install_drivers(ids: Vec<String>) -> Res<bool> {
+    may_change()?;
+    drivers::install(&ids)
+}
+#[tauri::command(async)]
+fn search_catalog(hw: String) -> Res<()> {
+    drivers::search_catalog(&hw)
+}
+#[tauri::command(async)]
+fn open_tool(name: String) -> Res<()> {
+    may_change()?;
+    facts::open_tool(&name)
+}
+#[tauri::command(async)]
 fn restart_explorer() -> Res<()> {
     may_change()?;
     procs::restart_explorer()
@@ -113,10 +156,6 @@ fn get_icon(app: String) -> Res<tauri::ipc::Response> {
     icon::of(&app).map(tauri::ipc::Response::new)
 }
 #[tauri::command(async)]
-fn get_timeline() -> Res<timeline::Timeline> {
-    timeline::get()
-}
-#[tauri::command(async)]
 fn list_ports() -> Res<Vec<who::Port>> {
     who::ports()
 }
@@ -134,7 +173,6 @@ fn main() {
         win::message("Windows Optimizer needs Windows 11.");
         return;
     }
-    timeline::start();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             use tauri::Manager;
@@ -145,8 +183,8 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, reset_tweak, get_version, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, restart_explorer, run_service, process_detail, list_history, undo_action,
-            is_read_only, get_live, get_icon, get_timeline, list_ports, file_holders, pick_file
+            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, restart_explorer, run_service, process_detail, list_history, undo_action,
+            is_read_only, get_live, get_icon, list_ports, file_holders, pick_file
         ])
         .run(tauri::generate_context!())
         .expect("could not start the window");

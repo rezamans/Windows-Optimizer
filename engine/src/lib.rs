@@ -1,6 +1,7 @@
 #[cfg(not(windows))]
 compile_error!("Windows Optimizer builds for Windows only.");
 
+pub mod backup;
 pub mod counters;
 pub mod drivers;
 pub mod facts;
@@ -11,7 +12,7 @@ pub mod metrics;
 pub mod procs;
 pub mod services;
 pub mod startup;
-pub mod timeline;
 pub mod tweaks;
+pub mod users;
 pub mod who;
 pub mod win;
