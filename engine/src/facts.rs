@@ -30,11 +30,12 @@ $d=@(Get-CimInstance Win32_NetworkAdapter|Where-Object{$_.NetConnectionID}|ForEa
 
 const USERS: &str = r"$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$a=@();try{$a=@(Get-LocalGroupMember -SID 'S-1-5-32-544'|ForEach-Object{[string]$_.SID})}catch{}
 if(-not $a.Count){try{$a=@(([ADSI]('WinNT://./'+(Get-LocalGroup -SID 'S-1-5-32-544').Name+',group')).Invoke('Members')|ForEach-Object{(New-Object Security.Principal.SecurityIdentifier(([ADSI]$_).InvokeGet('objectSid'),0)).Value})}catch{}}
-$l=@(Get-CimInstance Win32_UserProfile|Where-Object{$_.Loaded}|ForEach-Object{[string]$_.SID})
+$l=@([Microsoft.Win32.Registry]::Users.GetSubKeyNames())
 $d=@(Get-LocalUser|ForEach-Object{$s=[string]$_.SID;[pscustomobject]@{sid=$s;name=[string]$_.Name;full=[string]$_.FullName;about=[string]$_.Description;on=[bool]$_.Enabled;admin=($a -contains $s);me=($me -eq $s);signed=($l -contains $s);online=([string]$_.PrincipalSource -eq 'MicrosoftAccount');last=$(if($_.LastLogon){$_.LastLogon.ToString('yyyy-MM-dd HH:mm')}else{''})}});ConvertTo-Json -InputObject $d -Compress";
 
-const PROFILES: &str = r"$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$d=@(Get-CimInstance Win32_UserProfile|Where-Object{-not $_.Special}|ForEach-Object{$s=[string]$_.SID;$n='';try{$n=(New-Object Security.Principal.SecurityIdentifier($s)).Translate([Security.Principal.NTAccount]).Value}catch{};[pscustomobject]@{sid=$s;name=[string]$n;account=[bool]$n;path=[string]$_.LocalPath;loaded=[bool]$_.Loaded;me=($s -eq $me);last=$(if($_.LastUseTime){$_.LastUseTime.ToString('yyyy-MM-dd')}else{''})}});ConvertTo-Json -InputObject $d -Compress";
+/// A profile is in use while its registry file is open. The Loaded mark of Windows can stay on for old profiles.
+const PROFILES: &str = r"$l=@([Microsoft.Win32.Registry]::Users.GetSubKeyNames());$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$d=@(Get-CimInstance Win32_UserProfile|Where-Object{-not $_.Special}|ForEach-Object{$s=[string]$_.SID;$n='';try{$n=(New-Object Security.Principal.SecurityIdentifier($s)).Translate([Security.Principal.NTAccount]).Value}catch{};[pscustomobject]@{sid=$s;name=[string]$n;account=[bool]$n;path=[string]$_.LocalPath;loaded=($l -contains $s);me=($s -eq $me);last=$(if($_.LastUseTime){$_.LastUseTime.ToString('yyyy-MM-dd')}else{''})}});ConvertTo-Json -InputObject $d -Compress";
 
 const EVENTS: &str = r"$d=@(Get-WinEvent -FilterHashtable @{LogName='System','Application';Level=1,2;StartTime=(Get-Date).AddDays(-7)} -MaxEvents 200 -ErrorAction SilentlyContinue|ForEach-Object{$m=[string]$_.Message;[pscustomobject]@{when=$_.TimeCreated.ToString('yyyy-MM-dd HH:mm');log=[string]$_.LogName;source=[string]$_.ProviderName;id=[int]$_.Id;critical=($_.Level -eq 1);text=$m.Substring(0,[math]::Min(600,$m.Length))}});ConvertTo-Json -InputObject $d -Compress";
 

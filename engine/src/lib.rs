@@ -8,6 +8,7 @@ pub mod facts;
 pub mod history;
 pub mod icon;
 pub mod junk;
+pub mod memory;
 pub mod metrics;
 pub mod procs;
 pub mod services;

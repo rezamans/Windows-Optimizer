@@ -9,18 +9,21 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 #[derive(Serialize)]
 pub struct Item {
     pub pid: u32,
-    started: u64,
-    name: String,
-    app: String,
+    pub started: u64,
+    pub name: String,
+    pub app: String,
     /// What the maker calls it, from the program file.
-    title: String,
-    cpu: f32,
+    pub title: String,
+    pub cpu: f32,
     gpu: f64,
-    mb: f64,
+    pub mb: f64,
     io: f64,
     threads: u32,
-    parent: u32,
+    pub parent: u32,
     pub lock: Option<&'static str>,
+    /// Memory only this process uses, in RAM or in the page file.
+    #[serde(skip)]
+    pub private_mb: f64,
 }
 /// What the side panel shows about one process.
 #[derive(Serialize)]
@@ -314,6 +317,7 @@ pub fn list() -> Result<Vec<Item>, String> {
                     cpu: p.cpu_usage() / cores,
                     gpu: gpu.get(&id).copied().unwrap_or(0.0),
                     mb: p.memory() as f64 / MB,
+                    private_mb: p.virtual_memory() as f64 / MB,
                     io: io[&(id, b.started)],
                     threads,
                     parent,
@@ -374,29 +378,34 @@ pub fn memory_by_path() -> Result<HashMap<String, f64>, String> {
     })
 }
 
-/// Ends exactly the process that was checked. The open handle keeps its number from being reused meanwhile.
-fn terminate(pid: u32, started: u64) -> Result<(), String> {
+/// Opens exactly the process that was checked. The open handle keeps its number from being reused meanwhile.
+pub fn checked(pid: u32, started: u64, rights: u32, act: impl FnOnce(windows_sys::Win32::Foundation::HANDLE) -> bool) -> Result<(), String> {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
-    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
-    // SAFETY: the handle is checked, used only here and closed once; the out structs outlive the call.
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: the handle is checked, used only while it is open and closed once; the out structs outlive the call.
     unsafe {
-        let h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        let h = OpenProcess(rights | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
-            return Err("Windows refused to end this process".into());
+            return Err("Windows refused access to this process".into());
         }
         let mut t: [FILETIME; 4] = std::mem::zeroed();
         let [c, x, k, u] = &mut t;
         let read = GetProcessTimes(h, c, x, k, u) != 0;
         let secs = (((t[0].dwHighDateTime as u64) << 32) | t[0].dwLowDateTime as u64) / 10_000_000;
         let same = read && secs.saturating_sub(11_644_473_600).abs_diff(started) <= 1;
-        let done = same && TerminateProcess(h, 1) != 0;
+        let done = same && act(h);
         CloseHandle(h);
         match (same, done) {
             (false, _) => Err("This process has already ended".into()),
-            (_, false) => Err("Windows refused to end this process".into()),
+            (_, false) => Err("Windows refused this step".into()),
             _ => Ok(()),
         }
     }
+}
+fn terminate(pid: u32, started: u64) -> Result<(), String> {
+    use windows_sys::Win32::System::Threading::{TerminateProcess, PROCESS_TERMINATE};
+    // SAFETY: the handle is open for as long as this runs.
+    checked(pid, started, PROCESS_TERMINATE, |h| unsafe { TerminateProcess(h, 1) != 0 })
 }
 
 #[derive(serde::Deserialize, Serialize, Clone, Copy, PartialEq, Debug)]

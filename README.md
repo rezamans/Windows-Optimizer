@@ -18,6 +18,7 @@ A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tau
 - **Optimize**: reversible settings, each with its effect and its cost, measured before and after. If nothing improved, the app says so
 - **Cleanup**: your temporary files, browser cache, crash reports and Recycle Bin, only after you confirm
 - **Startup apps**: switch apps off at sign-in
+- **Memory**: which apps fill it, which ones keep growing, and closing them the way their own X button does. It can also move out what idle apps are not using, once or by itself when memory is almost full. That part is off until you switch it on, because apps take the memory back when they are used
 - **Folder sizes**: see what fills a drive or a folder, as a map and a list, with the largest files
 - **Drivers**: find devices without a working driver, and install missing or newer drivers from Windows Update
 - **History**: what the app did, with undo for settings
@@ -34,11 +35,17 @@ Get-FileHash .\Windows-Optimizer-Setup.exe
 
 ## For a company
 
-An administrator can make the app read-only on a PC. Every page still works, but nothing can be changed, cleaned or ended:
+Skip this on your own PC. It is a lock: every page still opens, but nothing can be changed, cleaned or ended. An administrator sets it with:
 
 ```powershell
 New-Item 'HKLM:\Software\Policies\WindowsOptimizer' -Force
 Set-ItemProperty 'HKLM:\Software\Policies\WindowsOptimizer' ReadOnly 1 -Type DWord
+```
+
+To unlock the app again, run this as administrator and restart the app:
+
+```powershell
+Remove-Item 'HKLM:\Software\Policies\WindowsOptimizer'
 ```
 
 Sign the installer with your own certificate before a wider rollout, and test it beside your security software first. The installer is per user, so run it as the person who will use it (`/S` installs silently).
@@ -47,7 +54,7 @@ Sign the installer with your own certificate before a wider rollout, and test it
 
 - It does not run as administrator. Some steps ask Windows for that right, each time and for that step only: starting or restarting a service, ending an app that was opened as administrator, switching a startup app for all users, installing drivers, changing accounts or profiles, and backing up someone else's profile. It has no telemetry, account or ads
 - It does not touch Defender, the firewall, Windows Update settings or group policy, and it never stops, disables or removes a service
-- It does not clean the registry or trim memory. Drivers come from Windows Update only; no other driver tool is included or downloaded
+- It does not clean the registry. Drivers come from Windows Update only; no other driver tool is included or downloaded
 - It does not open network paths when looking up a file or an icon
 - It does not collect command lines. One is read only when you open that process, and it is not stored
 - Cleanup is off if you start it as administrator, and it does not follow links out of the folders it cleans, and it skips the cache of browsers that are open

@@ -7,6 +7,7 @@ fn main() {
     println!("{}", json!({
         "build": win::build_number(),
         "get_metrics": r(metrics::read().map(|m| json!(m))),
+        "get_memory": r(memory::state().map(|m| json!(m))),
         "list_tweaks": tweaks::list(),
         "scan_junk": r(junk::scan().map(|m| json!(m))),
         "list_startup": r(startup::list().map(|m| json!(m))),

@@ -70,6 +70,15 @@ pub fn list() -> Result<Vec<Item>, String> {
     Ok(out)
 }
 
+/// Every program name inside a command line, because some apps open through a small starter.
+fn programs(cmd: &str) -> Vec<String> {
+    cmd.to_lowercase().split(['\\', '/', '"', ' ', '=']).filter_map(|t| t.strip_suffix(".exe")).filter(|t| !t.is_empty()).map(str::to_string).collect()
+}
+/// Programs that open at sign-in, in small letters and without ".exe".
+pub fn opened() -> Vec<String> {
+    list().unwrap_or_default().iter().filter(|i| i.on).flat_map(|i| programs(&i.cmd)).collect()
+}
+
 fn for_everyone(sub: &str, name: &str, bytes: &[u8]) -> String {
     let b = bytes.iter().map(u8::to_string).collect::<Vec<_>>().join(",");
     format!(r"[Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\{APPROVED}\{sub}','{name}',[byte[]]({b}),[Microsoft.Win32.RegistryValueKind]::Binary)")
@@ -112,6 +121,11 @@ pub fn set(id: &str, on: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn finds_the_app_behind_a_starter() {
+        assert_eq!(super::programs(r#""C:\A b\Update.exe" --processStart "Slack.exe" --x"#), ["update", "slack"]);
+        assert!(super::programs(r"C:\a\run.cmd").is_empty());
+    }
     #[test]
     fn reads_the_program_path() {
         assert_eq!(exe_of(r#""C:\A b\c.exe" --x"#), r"C:\A b\c.exe");

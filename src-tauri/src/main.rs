@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use engine::{backup, drivers, facts, history, icon, junk, metrics, procs, services, sizes, startup, tweaks, users, who, win};
+use engine::{backup, drivers, facts, history, icon, junk, memory, metrics, procs, services, sizes, startup, tweaks, users, who, win};
 
 type Res<T> = Result<T, String>;
 
@@ -132,6 +132,20 @@ fn size_show(id: u32, file: String) -> Res<()> {
     sizes::show(id, &file)
 }
 #[tauri::command(async)]
+fn get_memory() -> Res<memory::State> {
+    memory::state()
+}
+#[tauri::command(async)]
+fn free_memory(auto: bool) -> Res<memory::Freed> {
+    may_change()?;
+    memory::free(auto)
+}
+#[tauri::command(async)]
+fn close_app(app: String) -> Res<bool> {
+    may_change()?;
+    memory::close(&app)
+}
+#[tauri::command(async)]
 fn restart_explorer() -> Res<()> {
     may_change()?;
     procs::restart_explorer()
@@ -207,7 +221,7 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, reset_tweak, get_version, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, restart_explorer, run_service, process_detail, list_history, undo_action,
+            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, get_memory, free_memory, close_app, restart_explorer, run_service, process_detail, list_history, undo_action,
             is_read_only, get_live, get_icon, list_ports, file_holders, pick_file
         ])
         .run(tauri::generate_context!())

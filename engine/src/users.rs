@@ -130,7 +130,7 @@ pub fn add(name: &str) -> Result<(), String> {
 }
 fn remove_command(sid: &str) -> String {
     // The same step as Delete in the Windows profile list. Checked once more, in case the person signed in meanwhile.
-    format!("$p=Get-CimInstance Win32_UserProfile|Where-Object{{$_.SID -eq '{sid}'}};if(-not $p){{exit 2}};if($p.Loaded -or $p.Special){{exit 32}};$p|Remove-CimInstance -ErrorAction Stop")
+    format!("$p=Get-CimInstance Win32_UserProfile|Where-Object{{$_.SID -eq '{sid}'}};if(-not $p){{exit 2}};if($p.Special -or [Microsoft.Win32.Registry]::Users.GetSubKeyNames() -contains '{sid}'){{exit 32}};$p|Remove-CimInstance -ErrorAction Stop")
 }
 /// Removes a profile with all its files. There is no way back.
 pub fn remove_profile(sid: &str) -> Result<(), String> {
