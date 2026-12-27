@@ -25,7 +25,12 @@ jobs:
       - name: Test the engine on real Windows
         run: cargo test --locked -p engine --lib -- --include-ignored --test-threads=1 --show-output
       - name: Check dependencies for known vulnerabilities
-        run: cargo install --locked cargo-audit && cargo audit
+        # RUSTSEC-2026-0724 is in zbus, which only the Linux version of a plugin uses. The first check fails if it ever reaches Windows.
+        run: |
+          if (cargo tree --locked --workspace --target x86_64-pc-windows-msvc -e all -i zbus 2>$null) { throw 'zbus is part of the Windows app' }
+          cargo install --locked cargo-audit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo audit --ignore RUSTSEC-2026-0724
       - name: Build the installer
         run: npx --yes @tauri-apps/cli@2.13.1 build --ci -- --locked
       - name: Collect the installer and its checksum
