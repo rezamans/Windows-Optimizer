@@ -58,6 +58,7 @@ The app itself contacts no server. "Check Windows Update" asks Windows Update on
 - Early version. Try it on a test PC first
 - Startup apps installed from the Microsoft Store, and apps that start for all users, are changed in Windows itself
 - Deleted files cannot be restored; undo covers settings only
+- The values needed for undo stay in `%LOCALAPPDATA%\Windows Optimizer History` after an uninstall. Delete that folder if you no longer want them
 
 ## Develop
 
