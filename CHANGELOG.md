@@ -2,7 +2,7 @@
 
 Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
 
-## 0.11.0 (being tested, not released yet)
+## 0.11.0 - 2026-12-27
 
 **New**
 - **Slow down an app** without closing it, on the Processes page: save power, or pause it completely. Before, the only choice was to end it. Whatever is paused continues when Windows Optimizer closes
@@ -18,7 +18,10 @@ Windows Optimizer grows step by step. We use it, notice what is missing or annoy
 - In 0.10.0, if the app was stopped while it made a restore point, the daily limit of Windows for restore points could stay switched off
 
 **Known problem in 0.10.0**
-- Microsoft Defender can stop 0.10.0 as `Trojan:Win32/Bearfoos.B!ml` when it makes a restore point or installs drivers. The file was the one we built from this source, and we believe the detection is wrong. We do not know yet whether 0.11.0 is free of it
+- Microsoft Defender can stop 0.10.0 as `Trojan:Win32/Bearfoos.B!ml` when it makes a restore point or installs drivers. The file was the one we built from this source, and we believe the detection is wrong. We do not know yet whether 0.11.0 is free of it. If Defender stops the app, leave it stopped and tell us
+
+**Not tried on a real PC yet**
+- Repairing from a real Windows ISO, and disk health on SATA and NVMe drives. Try the repair on a test PC first
 
 ## 0.10.0 - 2026-12-27
 

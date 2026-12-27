@@ -6,7 +6,7 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
-**0.11.0, being tested.** Compared with 0.10.0, it adds:
+**0.11.0.** Compared with 0.10.0, it adds:
 
 - **Slow down or pause an app** without closing it
 - **Disk health**, with a warning before a disk fails
