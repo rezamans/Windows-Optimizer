@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable
       - name: Test the engine on real Windows
-        run: cargo test --locked -p engine --lib -- --include-ignored --test-threads=1
+        run: cargo test --locked -p engine --lib -- --include-ignored --test-threads=1 --show-output
       - name: Check dependencies for known vulnerabilities
         run: cargo install --locked cargo-audit && cargo audit
       - name: Build the installer
