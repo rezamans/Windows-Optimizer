@@ -6,6 +6,14 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
+**0.11.0, being tested.** Compared with 0.10.0, it adds:
+
+- **Slow down or pause an app** without closing it
+- **Disk health**, with a warning before a disk fails
+- **Scheduled tasks**: see what opens by itself, and switch it off
+- **Repair from a Windows ISO** when the internet is slow
+- Every step with administrator rights now runs in a window you can see
+
 **0.10.0.** Compared with 0.8.1, it adds:
 
 - **Security**: antivirus, firewall and BitLocker at a glance, with a quick Defender scan
@@ -21,8 +29,8 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 **See this PC**
 - **Overview** and a live strip on every page: processor, memory, disks, network and graphics
 - **Live map**: every program is a planet around the processor. Size is memory; closer, warmer and quicker is more processor use
-- **Processes**: grouped by app, with icons, sorting, filters and a detail panel. End one process or a whole app. Windows, services, security and VPN processes are protected; Windows Explorer can be restarted
-- **Performance, Cores, Disks, Network**: live charts, disk health, adapters and addresses
+- **Processes**: grouped by app, with icons, sorting, filters and a detail panel. End one process or a whole app, or slow it down or pause it instead. Windows, services, security and VPN processes are protected; Windows Explorer can be restarted
+- **Performance, Cores, Disks, Network**: live charts, how worn each disk is, adapters and addresses
 - **Specifications**: what the PC is made of, without serial numbers
 - **File or port in use**: the program behind "file is in use" or a busy port
 - **Services**: start a stopped service or restart a running one. Windows asks for permission each time; security services are never restarted
@@ -33,10 +41,10 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 **Take care of it**
 - **Optimize**: reversible settings, each with its effect and its cost, measured before and after. If nothing improved, the app says so
 - **Cleanup**: your temporary files, browser cache, crash reports and Recycle Bin, only after you confirm
-- **Startup apps**: switch apps off at sign-in
+- **Startup apps** and **Scheduled tasks**: switch off what opens by itself
 - **Memory**: which apps fill it, which ones keep growing, and closing them the way their own X button does. It can also move out what idle apps are not using, once or by itself when memory is almost full. That part is off until you switch it on, because apps take the memory back when they are used
 - **Security**: antivirus, firewall, BitLocker, Secure Boot and TPM at a glance. Run a quick Defender scan, update its definitions, find out whether a recovery key exists, and turn BitLocker off. The app cannot turn BitLocker on
-- **Repair**: check and repair Windows files with DISM and SFC, and make a restore point, also right before drivers, settings or an uninstall
+- **Repair**: check and repair Windows files with DISM and SFC, from Windows Update or an ISO, and make a restore point, also right before drivers, settings or an uninstall
 - **Search index**: see whether Windows Search runs and knows your folders, and turn it on
 - **Folder sizes**: see what fills a drive or a folder, as a map and a list, with the largest files
 - **Drivers**: find devices without a working driver, and install missing or newer drivers from Windows Update
@@ -71,7 +79,7 @@ Sign the installer with your own certificate before a wider rollout, and test it
 
 ## What it never does
 
-- It does not run as administrator. Some steps ask Windows for that right, each time and for that step only: starting or restarting a service, ending an app that was opened as administrator, switching a startup app for all users, installing drivers, making a restore point, repairing Windows files, running a Defender scan or update, turning BitLocker off or looking for its recovery key, turning on Windows Search, changing accounts or profiles, and backing up someone else's profile. It has no telemetry, account or ads
+- It does not run as administrator. Some steps ask Windows for that right, each time and for that step only: starting or restarting a service, ending an app that was opened as administrator, switching a startup app or a scheduled task for all users, installing drivers, making a restore point, repairing Windows files, running a Defender scan or update, turning BitLocker off or looking for its recovery key, turning on Windows Search, changing accounts or profiles, and backing up someone else's profile. It has no telemetry, account or ads
 - It does not change the settings of Defender, the firewall, Windows Update or group policy, and it never stops, disables or removes a service
 - It does not clean the registry. Drivers come from Windows Update only; no other driver tool is included or downloaded
 - It does not open network paths when looking up a file or an icon
