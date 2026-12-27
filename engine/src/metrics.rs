@@ -151,13 +151,14 @@ mod tests {
         assert!((0.0..=100.0).contains(&m.mem) && (0.0..=100.0).contains(&m.disk) && (0.0..=100.0).contains(&m.cpu));
     }
     #[test]
-    #[ignore = "downloads 100 MB to compare the network reading with a known size"]
+    #[ignore = "downloads about 60 MB to compare the network reading with a known size"]
     fn network_reading_matches_a_real_download() {
-        const SIZE: f64 = 100e6;
+        const FROM: [&str; 2] = ["https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/PortableGit-2.47.1-64-bit.7z.exe", "https://ash-speed.hetzner.com/100MB.bin"];
         read().unwrap();
-        let run = std::thread::spawn(|| crate::win::system32("curl.exe", &["-sS", "-f", "-o", "NUL", "https://speed.cloudflare.com/__down?bytes=100000000"]));
+        let get = |u: &str| crate::win::system32("curl.exe", &["-sS", "-f", "-L", "-o", "NUL", "-w", "%{size_download}", u]).map(|o| String::from_utf8_lossy(&o).trim().parse::<f64>().unwrap_or(0.0));
+        let run = std::thread::spawn(move || get(FROM[0]).or_else(|_| get(FROM[1])));
         let (mut seen, mut at) = (0.0, Instant::now());
-        for _ in 0..90 {
+        for _ in 0..180 {
             let done = run.is_finished();
             std::thread::sleep(Duration::from_millis(500));
             let m = read().unwrap();
@@ -167,11 +168,8 @@ mod tests {
                 break;
             }
         }
-        if let Err(e) = run.join().unwrap() {
-            println!("NETWORK CHECK SKIPPED: {e}");
-            return;
-        }
-        println!("NETWORK CHECK: downloaded {:.0} MB, the app counted {:.0} MB", SIZE / 1e6, seen / 1e6);
-        assert!((0.97..1.25).contains(&(seen / SIZE)), "{seen}");
+        let size = run.join().unwrap().expect("the download failed, so nothing was compared");
+        println!("NETWORK CHECK: downloaded {:.1} MB, the app counted {:.1} MB", size / 1e6, seen / 1e6);
+        assert!(size > 2e7 && (0.97..1.25).contains(&(seen / size)), "{size} {seen}");
     }
 }
