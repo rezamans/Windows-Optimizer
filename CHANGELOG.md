@@ -2,9 +2,9 @@
 
 Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
 
-## 0.10.0 (being tested, not released yet)
+## 0.10.0 - 2026-12-27
 
-Together with 0.9.0, this is everything new since 0.8.1.
+Everything new since 0.8.1. Version 0.9.0 was a test version and is part of this one.
 
 **New**
 - **Security** page: antivirus, firewall, BitLocker, Secure Boot and TPM at a glance. Before, the app showed nothing about security
@@ -13,22 +13,21 @@ Together with 0.9.0, this is everything new since 0.8.1.
 - **Repair** page: check and repair Windows files with DISM and SFC
 - **Restore points**: make one yourself, or let the app make one before it installs drivers, applies settings or opens an uninstaller
 - **Search index** page: see whether Windows Search runs and knows your folders, and turn it on
+- **Memory** page: which apps fill the memory, which ones keep growing, and what closing them gives back. Before, the app only showed that memory was full
+- Close an app the way its own X button does, so it can still offer to save your work
+- Free what idle apps hold without closing them, once or by itself when memory is almost full. The automatic part is off until you switch it on
 
 **Better**
 - **Folder sizes** scans in the background with low priority, so the PC stays quick meanwhile
 - **Overview** points out security problems and a search index that is off
 
-## 0.9.0 (included in 0.10.0)
-
-**New**
-- **Memory** page: which apps fill the memory, which ones keep growing, and what closing them gives back. Before, the app only showed that memory was full
-- Close an app the way its own X button does, so it can still offer to save your work
-- Free what idle apps hold without closing them, once or by itself when memory is almost full. The automatic part is off until you switch it on
-
 **Fixed**
 - In read-only mode, the switches of Startup apps and Cleanup looked usable although they were locked
 - Profiles of deleted accounts could be shown as "In use"
 - The guide to read-only mode now also says how to unlock the app
+
+**Not tried on a real PC yet**
+- Turning BitLocker off, making a restore point and repairing a damaged file. Try these on a test PC first
 
 ## 0.8.1 - 2026-12-26
 

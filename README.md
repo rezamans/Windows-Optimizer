@@ -6,7 +6,7 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
-**0.10.0 is being tested and comes next.** Compared with 0.8.1, it adds:
+**0.10.0.** Compared with 0.8.1, it adds:
 
 - **Security**: antivirus, firewall and BitLocker at a glance, with a quick Defender scan
 - **Repair**: check and repair Windows files with DISM and SFC, and make restore points
