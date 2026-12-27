@@ -151,6 +151,8 @@ pub fn get(what: &str) -> Result<Value, String> {
         "network" => ps(NETWORK),
         "tools" => Ok(serde_json::json!(tools().into_iter().map(|t| t.0).collect::<Vec<_>>())),
         "problems" => crate::drivers::problems(),
+        "security" => crate::security::read(),
+        "search" => crate::search::read(),
         "users" => ps(USERS).map(crate::users::with_steps),
         "profiles" => ps(PROFILES).map(crate::users::with_removable),
         "events" => ps(EVENTS),

@@ -39,11 +39,18 @@ pub fn elevated(step: &str) -> Result<u32, String> {
 }
 /// The same, for steps that take longer.
 pub fn elevated_for(step: &str, seconds: u32) -> Result<u32, String> {
+    ask_windows(step, false, seconds)
+}
+/// The same, in a window that shows the progress and that the person can close.
+pub fn elevated_shown(step: &str, seconds: u32) -> Result<u32, String> {
+    ask_windows(step, true, seconds)
+}
+fn ask_windows(step: &str, visible: bool, seconds: u32) -> Result<u32, String> {
     if step.contains(['"', '\n', '\r']) || step.len() > 6000 {
         return Err("This step cannot be passed on safely".into());
     }
     let args = format!("-NoProfile -NonInteractive -Command \"$env:PSModulePath=$PSHOME+'\\Modules';try{{{step};exit 0}}catch{{$e=$_.Exception;while($e.InnerException){{$e=$e.InnerException}};if($e.NativeErrorCode){{exit $e.NativeErrorCode}};exit 1}}\"");
-    launch(&windir().join(r"System32\WindowsPowerShell\v1.0\powershell.exe"), &args, true, false, seconds)?.ok_or("Windows did not report what happened".into())
+    launch(&windir().join(r"System32\WindowsPowerShell\v1.0\powershell.exe"), &args, true, visible, seconds)?.ok_or("Windows did not report what happened".into())
 }
 /// Opens one of Windows' own console programs with administrator rights, where the person types.
 /// Used for passwords, so that this app never sees one.
@@ -192,6 +199,11 @@ pub fn open(page: &str) -> Result<(), String> {
         "apps" => "ms-settings:appsfeatures".into(),
         "storage" => "ms-settings:storagesense".into(),
         "network" => "ms-settings:network-status".into(),
+        "defender" => "windowsdefender:".into(),
+        "search" => "ms-settings:cortana-windowssearch".into(),
+        "index" => return open_program(&windir().join(r"System32\control.exe"), "srchadmin.dll"),
+        "restore" => return open_program(&windir().join(r"System32\rstrui.exe"), ""),
+        "drives" => return open_program(&windir().join(r"System32\dfrgui.exe"), ""),
         "users" => return manage_users(),
         "programs" => return open_program(&windir().join(r"System32\control.exe"), "appwiz.cpl"),
         "profiles" => return open_program(&windir().join(r"System32\SystemPropertiesAdvanced.exe"), ""),

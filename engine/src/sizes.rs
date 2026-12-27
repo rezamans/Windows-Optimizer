@@ -107,16 +107,22 @@ fn read(p: &Path) -> Read {
 }
 impl Scan {
     fn worker(&self) {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN};
+        // Windows then gives the drive and the processor to everything else first.
+        // SAFETY: changes only this thread, which ends with the scan.
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) };
         loop {
-            let (id, path) = {
+            let batch = {
                 let mut w = hold(&self.work);
                 loop {
                     if self.stop.load(Relaxed) {
                         return;
                     }
-                    if let Some(x) = w.waiting.pop() {
+                    if !w.waiting.is_empty() {
+                        // A share of what waits, so the others are not left without work.
+                        let at = w.waiting.len() - (w.waiting.len() / 8 + 1).min(32);
                         w.busy += 1;
-                        break x;
+                        break w.waiting.split_off(at);
                     }
                     if w.busy == 0 {
                         return;
@@ -124,27 +130,37 @@ impl Scan {
                     w = self.wake.wait(w).unwrap_or_else(|e| e.into_inner());
                 }
             };
-            let r = read(&path);
-            let (own_files, own): (u32, u64) = (r.files.len() as u32, r.files.iter().map(|f| f.1).sum());
-            self.bytes.fetch_add(own, Relaxed);
-            self.files.fetch_add(own_files as u64, Relaxed);
-            let mut w = hold(&self.work);
-            for (name, path) in r.folders {
-                let n = w.folders.len() as u32;
-                w.folders.push(Folder { name, parent: id, ..Default::default() });
-                w.folders[id as usize].children.push(n);
-                w.waiting.push((n, path));
+            let mut done = vec![];
+            for (id, path) in batch {
+                if self.stop.load(Relaxed) {
+                    break;
+                }
+                let r = read(&path);
+                let own: u64 = r.files.iter().map(|f| f.1).sum();
+                self.bytes.fetch_add(own, Relaxed);
+                self.files.fetch_add(r.files.len() as u64, Relaxed);
+                done.push((id, r, own));
             }
-            for (name, bytes) in r.files {
-                if w.biggest.len() < MOST || w.biggest.peek().is_some_and(|b| b.0 .0 < bytes) {
-                    w.biggest.push(std::cmp::Reverse((bytes, id, name)));
-                    if w.biggest.len() > MOST {
-                        w.biggest.pop();
+            let mut w = hold(&self.work);
+            for (id, r, own) in done {
+                let own_files = r.files.len() as u32;
+                for (name, path) in r.folders {
+                    let n = w.folders.len() as u32;
+                    w.folders.push(Folder { name, parent: id, ..Default::default() });
+                    w.folders[id as usize].children.push(n);
+                    w.waiting.push((n, path));
+                }
+                for (name, bytes) in r.files {
+                    if w.biggest.len() < MOST || w.biggest.peek().is_some_and(|b| b.0 .0 < bytes) {
+                        w.biggest.push(std::cmp::Reverse((bytes, id, name)));
+                        if w.biggest.len() > MOST {
+                            w.biggest.pop();
+                        }
                     }
                 }
+                let f = &mut w.folders[id as usize];
+                (f.own, f.own_files, f.locked) = (own, own_files, r.locked);
             }
-            let f = &mut w.folders[id as usize];
-            (f.own, f.own_files, f.locked) = (own, own_files, r.locked);
             w.busy -= 1;
             drop(w);
             self.wake.notify_all();
@@ -152,7 +168,7 @@ impl Scan {
     }
     fn run(&self) {
         let start = Instant::now();
-        let n = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8);
+        let n = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 4);
         std::thread::scope(|s| {
             for _ in 0..n {
                 s.spawn(|| self.worker());

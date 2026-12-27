@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use engine::{backup, drivers, facts, history, icon, junk, memory, metrics, procs, services, sizes, startup, tweaks, users, who, win};
+use engine::{backup, drivers, facts, history, icon, junk, memory, metrics, procs, repair, search, security, services, sizes, startup, tweaks, users, who, win};
 
 type Res<T> = Result<T, String>;
 
@@ -146,6 +146,36 @@ fn close_app(app: String) -> Res<bool> {
     memory::close(&app)
 }
 #[tauri::command(async)]
+fn turn_off_encryption(drive: String) -> Res<()> {
+    may_change()?;
+    security::decrypt(&drive)
+}
+#[tauri::command(async)]
+fn find_recovery_key(drive: String) -> Res<(bool, bool)> {
+    may_change()?;
+    security::recovery_key(&drive)
+}
+#[tauri::command(async)]
+fn run_defender(step: String) -> Res<()> {
+    may_change()?;
+    security::defender(&step)
+}
+#[tauri::command(async)]
+fn check_windows(fix: bool) -> Res<repair::Health> {
+    may_change()?;
+    repair::windows_files(fix)
+}
+#[tauri::command(async)]
+fn make_restore_point(enable: bool) -> Res<bool> {
+    may_change()?;
+    repair::restore_point(enable)
+}
+#[tauri::command(async)]
+fn turn_on_search() -> Res<()> {
+    may_change()?;
+    search::turn_on()
+}
+#[tauri::command(async)]
 fn restart_explorer() -> Res<()> {
     may_change()?;
     procs::restart_explorer()
@@ -221,7 +251,7 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, reset_tweak, get_version, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, get_memory, free_memory, close_app, restart_explorer, run_service, process_detail, list_history, undo_action,
+            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, get_memory, free_memory, close_app, turn_off_encryption, find_recovery_key, run_defender, check_windows, make_restore_point, turn_on_search, restart_explorer, run_service, process_detail, list_history, undo_action,
             is_read_only, get_live, get_icon, list_ports, file_holders, pick_file
         ])
         .run(tauri::generate_context!())
