@@ -26,7 +26,11 @@ const heatCell=(v,max,t)=>`<span class="heat" style="--a:${Math.min(1,Math.sqrt(
 const worth=async()=>{let H;try{const [j,s,l]=await Promise.all([call('junk'),call('startup'),busy()]),used=l?Math.round(100-l.free_mb/l.total_mb*100):0,top=l?.apps.filter(x=>x.app!=='Other programs'&&!x.lock).sort((a,b)=>b.mb-a.mb)[0],mb=j.reduce((a,x)=>a+x.mb,0),on=s.filter(x=>x.on).length;
  const f=[used>=80&&top&&['memory','Memory is '+used+'% full',top.app+' uses the most of what you can close: '+gb(top.mb)+'.',1],M&&M.disk>=90&&['disks','Drive C: is '+Math.round(M.disk)+'% full',M.diskFree+' GB is free. Windows needs room for updates.',1],on&&['startup',on+' app'+(on>1?'s open':' opens')+' at sign-in','Fewer of them means a quicker start and more free memory.'],mb>=100&&['cleanup',gb(mb)+' can be cleaned','You choose what goes before anything is deleted.'],['drivers','Driver scan','Find missing or newer drivers through Windows Update.']].filter(Boolean);
  H='<h2>Worth doing</h2>'+f.map(x=>`<div class="row"><div><h3${x[3]?' class="warn"':''}>${e(x[1])}</h3><p>${e(x[2])}</p></div><button class="btn q" data-v="${x[0]}">Review</button></div>`).join('')}catch(x){H=`<p class="dim">The check failed: ${e(x?.message||x)}</p>`}
- if($('#find'))$('#find').innerHTML=H};
+ if($('#find'))$('#find').innerHTML=H;
+ /* these take a few seconds, so they are added when they are ready */
+ const more=(k,t,p)=>{const f=$('#find h2');if(cur==='home'&&f&&!$$('#find h3').some(h=>h.textContent===t))f.insertAdjacentHTML('afterend',`<div class="row"><div><h3 class="warn">${e(t)}</h3><p>${e(p)}</p></div><button class="btn q" data-v="${k}">Review</button></div>`)};
+ known('security').then(s=>{for(const r of risks(s))more('security',r[0],r[1])}).catch(()=>{});
+ known('search').then(s=>{if(s.there&&(!s.running||s.start!=='Auto'))more('search',s.running?'Windows Search does not start with Windows':'Windows Search is off','Finding files in Explorer is slow without it.')}).catch(()=>{})};
 ON.home=()=>{pcCards();worth();known('hardware').then(pcCards).catch(()=>{})};LIVE.home=pcCards;
 
 /* --- processes --- */

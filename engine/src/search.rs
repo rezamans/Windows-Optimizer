@@ -29,7 +29,17 @@ mod tests {
         println!("search: {v}");
         assert!(v["there"].is_boolean() && v["folders"].is_array());
         if crate::win::is_admin() && v["there"] == true {
-            println!("turned on: {:?}, then {}", super::turn_on(), super::read().unwrap());
+            super::turn_on().unwrap();
+            let docs = v["folders"].as_array().unwrap().iter().find(|f| f["name"] == "Documents").unwrap()["path"].as_str().unwrap().to_string();
+            // A quote in the name must not end the question early.
+            let file = std::path::Path::new(&docs).join("it's a test.txt");
+            std::fs::write(&file, "x").unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            let v = super::read().unwrap();
+            println!("search with a file: {v}");
+            std::fs::remove_file(file).unwrap();
+            let found = &v["folders"].as_array().unwrap().iter().find(|f| f["name"] == "Documents").unwrap()["found"];
+            assert!(v["running"] == true && v["start"] == "Auto" && (found == "yes" || found == "no"), "{found}");
         }
     }
 }

@@ -19,6 +19,9 @@ A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tau
 - **Cleanup**: your temporary files, browser cache, crash reports and Recycle Bin, only after you confirm
 - **Startup apps**: switch apps off at sign-in
 - **Memory**: which apps fill it, which ones keep growing, and closing them the way their own X button does. It can also move out what idle apps are not using, once or by itself when memory is almost full. That part is off until you switch it on, because apps take the memory back when they are used
+- **Security**: antivirus, firewall, BitLocker, Secure Boot and TPM at a glance. Run a quick Defender scan, update its definitions, find out whether a recovery key exists, and turn BitLocker off. The app cannot turn BitLocker on
+- **Repair**: check and repair Windows files with DISM and SFC, and make a restore point, also right before drivers, settings or an uninstall
+- **Search index**: see whether Windows Search runs and knows your folders, and turn it on
 - **Folder sizes**: see what fills a drive or a folder, as a map and a list, with the largest files
 - **Drivers**: find devices without a working driver, and install missing or newer drivers from Windows Update
 - **History**: what the app did, with undo for settings
@@ -52,8 +55,8 @@ Sign the installer with your own certificate before a wider rollout, and test it
 
 ## What it never does
 
-- It does not run as administrator. Some steps ask Windows for that right, each time and for that step only: starting or restarting a service, ending an app that was opened as administrator, switching a startup app for all users, installing drivers, changing accounts or profiles, and backing up someone else's profile. It has no telemetry, account or ads
-- It does not touch Defender, the firewall, Windows Update settings or group policy, and it never stops, disables or removes a service
+- It does not run as administrator. Some steps ask Windows for that right, each time and for that step only: starting or restarting a service, ending an app that was opened as administrator, switching a startup app for all users, installing drivers, making a restore point, repairing Windows files, running a Defender scan or update, turning BitLocker off or looking for its recovery key, turning on Windows Search, changing accounts or profiles, and backing up someone else's profile. It has no telemetry, account or ads
+- It does not change the settings of Defender, the firewall, Windows Update or group policy, and it never stops, disables or removes a service
 - It does not clean the registry. Drivers come from Windows Update only; no other driver tool is included or downloaded
 - It does not open network paths when looking up a file or an icon
 - It does not collect command lines. One is read only when you open that process, and it is not stored

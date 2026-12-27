@@ -8,11 +8,11 @@ const boxes=(items,x,y,w,h)=>{const out=[],sum=items.reduce((a,i)=>a+i.bytes,0);
   if(w>=h){x+=t;w-=t}else{y+=t;h-=t}if(s<=0)break}
  return out};
 V.sizes=async()=>{const [d,s]=await Promise.all([known('disks').catch(()=>({volumes:[]})),call('sizeState')]);sz.vols=list(d.volumes);sz.state=s;if(s?.done&&!sz.view){sz.view=await call('sizeView',{id:0});sz.big=await call('sizeBig')}
- return head('Folder sizes','See what fills a drive. Only names and sizes are read, and nothing is changed or deleted here.',sz.vols.filter(v=>v.drive).map(v=>`<button class="btn q" data-zs="${e(v.drive.slice(0,2))}\\">Scan ${e(v.drive.slice(0,2))}</button>`).join('')+'<button class="btn q" id="zf">Choose a folder</button>')+'<div id="zb"></div>'};
+ return head('Folder sizes','See what fills a drive. Only names and sizes are read, and nothing is changed or deleted here.',sz.vols.filter(v=>v.drive).map(v=>`<button class="btn q" data-zs="${e(v.drive.slice(0,2))}\\">Scan ${e(v.drive.slice(0,2))}</button>`).join('')+'<button class="btn q" id="zf">Choose a folder</button><button class="btn q" data-w="storage">Windows storage settings</button>')+'<div id="zb"></div>'};
 const NOTE='Files that are only in OneDrive count as zero.';
 const drawSizes=()=>{const o=$('#zb');if(!o)return;const s=sz.state;
  $$('[data-zs],#zf').forEach(b=>b.disabled=!!s&&!s.done);
- if(!s){o.innerHTML='<div class="card"><h2>Choose what to measure</h2><p class="dim">A whole drive usually takes from a few seconds to a few minutes. You can leave this page while it runs.</p></div>';return}
+ if(!s){o.innerHTML='<div class="card"><h2>Choose what to measure</h2><p class="dim">A whole drive can take some minutes. It runs in the background and lets everything else go first, so you can leave this page and keep working.</p></div>';return}
  if(!s.done){o.innerHTML=`<div class="card top"><div><h2>Measuring ${e(s.root)}</h2><p class="num">${(+s.files).toLocaleString()} files, ${bytes(s.bytes)} so far</p></div><button class="btn q" id="zx">Stop</button></div>`;return}
  const v=sz.view;if(!v)return;const top=v.way.length===1,vol=top&&sz.vols.find(x=>x.drive&&(x.drive.slice(0,2)+'\\').toLowerCase()===v.path.toLowerCase()),gap=vol?vol.size-vol.free-v.bytes:0,q=(sz.q||'').toLowerCase();
  const rows=(sz.mode==='files'?sz.big:v.items).filter(i=>!q||(i.name+' '+i.path).toLowerCase().includes(q)),all=sz.mode==='files'?(+sz.state.bytes||1):v.bytes||1;
