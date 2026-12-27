@@ -21,6 +21,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Every version says what changed
+        shell: bash
+        run: grep -qF "## $(jq -r .version src-tauri/tauri.conf.json)" CHANGELOG.md || { echo 'Add this version to CHANGELOG.md'; exit 1; }
       - run: rustup update stable --no-self-update && rustup default stable
       - name: Test the engine on real Windows
         run: cargo test --locked -p engine --lib -- --include-ignored --test-threads=1 --show-output
@@ -64,6 +67,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="v$(jq -r .version src-tauri/tauri.conf.json)"
-          gh release create "$v" out/* --target "$GITHUB_SHA" --title "Windows Optimizer $v" --prerelease \
-            --notes "For Windows 11, 64-bit. The installer is not code-signed yet, so SmartScreen may warn on first run. Compare it with SHA256SUMS.txt."
+          n="$(jq -r .version src-tauri/tauri.conf.json)"
+          # The notes of a release are its own part of CHANGELOG.md.
+          awk -v n="$n" '/^## /{on=($2==n);if(on&&/being tested/)exit 3;next} on' CHANGELOG.md > notes.md
+          grep -q . notes.md
+          printf '\n---\nFor Windows 11, 64-bit. The installer is not code-signed yet, so SmartScreen may warn on first run. Compare it with SHA256SUMS.txt. All versions: CHANGELOG.md\n' >> notes.md
+          gh release create "v$n" out/* --target "$GITHUB_SHA" --title "Windows Optimizer v$n" --prerelease --notes-file notes.md
