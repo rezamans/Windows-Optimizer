@@ -52,7 +52,7 @@ Sign the installer with your own certificate before a wider rollout, and test it
 - It does not collect command lines. One is read only when you open that process, and it is not stored
 - Cleanup is off if you start it as administrator, and it does not follow links out of the folders it cleans, and it skips the cache of browsers that are open
 
-The app itself contacts no server. "Check Windows Update" asks Windows Update on your PC.
+The app itself contacts no server. "Scan for drivers" asks Windows Update on your PC, and "Search Microsoft catalog" opens your browser.
 
 ## Known limits
 
