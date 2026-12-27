@@ -399,18 +399,71 @@ fn terminate(pid: u32, started: u64) -> Result<(), String> {
     }
 }
 
-/// The start time must match too, because Windows reuses process numbers.
-pub fn end(pid: u32, started: u64) -> Result<(), String> {
-    let name = with(|s| {
-        let id = Pid::from_u32(pid);
-        let p = s.process(id).filter(|p| p.start_time() == started).ok_or("This process has already ended")?;
-        match lock_of(s, id) {
-            Some(l) => Err(format!("Protected: {l}")),
-            None => Ok(p.name().to_string_lossy().into_owned()),
+#[derive(serde::Deserialize, Serialize, Clone, Copy, PartialEq, Debug)]
+pub struct Target {
+    pid: u32,
+    started: u64,
+}
+#[derive(Serialize)]
+pub struct Ended {
+    count: usize,
+    /// Still running, because they need administrator rights.
+    refused: Vec<Target>,
+}
+/// Numbers only, so nothing from outside can become part of the command. The start time is compared again there.
+fn end_command(t: &[Target]) -> String {
+    let list = t.iter().map(|t| format!("'{}:{}'", t.pid, t.started)).collect::<Vec<_>>().join(",");
+    format!("foreach($x in @({list})){{$n=$x.Split(':');$p=Get-Process -Id $n[0] -ErrorAction SilentlyContinue;if($p -and [math]::Abs(([DateTimeOffset]$p.StartTime).ToUnixTimeSeconds()-[long]$n[1]) -le 2){{$p.Kill()}}}}")
+}
+fn running(t: &Target) -> Result<bool, String> {
+    with(|s| s.process(Pid::from_u32(t.pid)).is_some_and(|p| p.start_time() == t.started))
+}
+/// Ends the processes of one program. Each is checked by number and start time, because Windows reuses numbers.
+/// If any of them is protected, nothing is ended.
+pub fn end(targets: &[Target], admin: bool) -> Result<Ended, String> {
+    if targets.is_empty() || targets.len() > 200 {
+        return Err("Nothing to end".into());
+    }
+    let (name, live) = with(|s| {
+        let (mut name, mut live) = (None::<String>, vec![]);
+        for t in targets {
+            let id = Pid::from_u32(t.pid);
+            let Some(p) = s.process(id).filter(|p| p.start_time() == t.started) else { continue };
+            if let Some(l) = lock_of(s, id) {
+                return Err(format!("Protected: {l}"));
+            }
+            let n = p.name().to_string_lossy().into_owned();
+            if name.as_ref().is_some_and(|x| *x != n) {
+                return Err("These processes belong to different programs".into());
+            }
+            name = Some(n);
+            live.push(*t);
         }
+        Ok((name.ok_or("This process has already ended")?, live))
     })??;
-    terminate(pid, started)?;
-    crate::history::add(format!("Ended {name}"), vec![]).map(|_| ())
+    if admin {
+        crate::win::elevated(&end_command(&live))?;
+    } else {
+        for t in &live {
+            // Closing the first process of a browser closes the others too, so "already gone" is fine.
+            let _ = terminate(t.pid, t.started);
+        }
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let mut refused = vec![];
+    for t in &live {
+        if running(t)? {
+            refused.push(*t);
+        }
+    }
+    let count = live.len() - refused.len();
+    if admin && !refused.is_empty() {
+        return Err("Windows did not end it, even with permission".into());
+    }
+    if count > 0 {
+        crate::history::add(if count == 1 { format!("Ended {name}") } else { format!("Ended {name}, {count} processes") }, vec![])?;
+    }
+    Ok(Ended { count, refused })
 }
 
 /// The process that draws the taskbar and the desktop.
@@ -514,10 +567,28 @@ mod tests {
         assert_eq!(c.wait().unwrap().code(), Some(1));
     }
     #[test]
+    #[ignore = "asks for administrator rights"]
+    fn ends_with_permission_only_what_was_chosen() {
+        if !crate::win::is_admin() {
+            return;
+        }
+        let new = || std::process::Command::new(crate::win::windir().join(r"System32\ping.exe")).args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let (mut a, mut b, mut c) = (new(), new(), new());
+        let of = |id: u32| Target { pid: id, started: list().unwrap().into_iter().find(|p| p.pid == id).unwrap().started };
+        // Windows' own programs are protected here, so the elevated step is checked by itself.
+        assert!(end(&[of(a.id())], true).err().unwrap().contains("Protected"));
+        assert_eq!(crate::win::elevated(&end_command(&[of(a.id()), of(b.id()), Target { pid: c.id(), started: 5 }])), Ok(0));
+        assert!(a.wait().is_ok() && b.wait().is_ok());
+        assert!(c.try_wait().unwrap().is_none(), "a process with another start time was ended");
+        c.kill().unwrap();
+    }
+    #[test]
     fn never_ends_itself_or_a_reused_pid() {
         let me = list().unwrap().into_iter().find(|p| p.pid == std::process::id()).unwrap();
         assert_eq!(me.lock, Some("This app"));
-        assert!(end(me.pid, me.started).is_err());
-        assert!(end(me.pid, me.started + 1).unwrap_err().contains("already"));
+        let t = |started| [Target { pid: me.pid, started }];
+        assert!(end(&t(me.started), false).is_err() && end(&t(me.started), true).is_err() && end(&[], false).is_err());
+        assert!(end(&t(me.started + 1), false).err().unwrap().contains("already"));
+        assert!(end_command(&t(5)).contains(&format!("@('{}:5')", me.pid)));
     }
 }

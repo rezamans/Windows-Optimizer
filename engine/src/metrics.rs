@@ -150,4 +150,28 @@ mod tests {
         let m = read().unwrap();
         assert!((0.0..=100.0).contains(&m.mem) && (0.0..=100.0).contains(&m.disk) && (0.0..=100.0).contains(&m.cpu));
     }
+    #[test]
+    #[ignore = "downloads 100 MB to compare the network reading with a known size"]
+    fn network_reading_matches_a_real_download() {
+        const SIZE: f64 = 100e6;
+        read().unwrap();
+        let run = std::thread::spawn(|| crate::win::system32("curl.exe", &["-sS", "-f", "-o", "NUL", "https://speed.cloudflare.com/__down?bytes=100000000"]));
+        let (mut seen, mut at) = (0.0, Instant::now());
+        for _ in 0..90 {
+            let done = run.is_finished();
+            std::thread::sleep(Duration::from_millis(500));
+            let m = read().unwrap();
+            seen += m.down * at.elapsed().as_secs_f64();
+            at = Instant::now();
+            if done {
+                break;
+            }
+        }
+        if let Err(e) = run.join().unwrap() {
+            println!("NETWORK CHECK SKIPPED: {e}");
+            return;
+        }
+        println!("NETWORK CHECK: downloaded {:.0} MB, the app counted {:.0} MB", SIZE / 1e6, seen / 1e6);
+        assert!((0.97..1.25).contains(&(seen / SIZE)), "{seen}");
+    }
 }

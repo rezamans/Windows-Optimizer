@@ -1,19 +1,13 @@
 //! Starting and restarting a Windows service. The app has no rights to do this itself: Windows asks the
 //! person each time, and only that one step runs with administrator rights.
-use serde_json::{json, Value};
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Services::*;
-use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
-use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NO_CONSOLE, SHELLEXECUTEINFOW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE};
+use serde_json::{json, Value};
+use crate::win::{elevated, plain, wide};
 
 /// Parts of Windows that guard the PC, whatever they are called in the person's language.
 const GUARDS: &[&str] = &["windefend", "wdnissvc", "sense", "mpssvc", "bfe", "wscsvc", "securityhealthservice", "webthreatdefsvc"];
 const KINDS: &[&str] = &["defender", "antivirus", "anti-virus", "endpoint", "security", "firewall", "threat"];
 
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(Some(0)).collect()
-}
 struct Handle(SC_HANDLE);
 impl Drop for Handle {
     fn drop(&mut self) {
@@ -57,7 +51,7 @@ fn state(name: &str) -> Result<State, String> {
         Ok(State { now: p.dwCurrentState, can_stop: p.dwControlsAccepted & SERVICE_ACCEPT_STOP != 0, disabled: c.dwStartType == SERVICE_DISABLED, text: format!("{} {}", read(c.lpDisplayName), read(c.lpBinaryPathName)) })
     }
 }
-fn guards(name: &str, text: &str) -> bool {
+pub fn guards(name: &str, text: &str) -> bool {
     let (name, text) = (name.to_lowercase(), text.to_lowercase());
     GUARDS.contains(&name.as_str()) || KINDS.iter().any(|k| name.contains(k) || text.contains(k))
 }
@@ -84,41 +78,9 @@ pub fn with_offers(mut list: Value) -> Value {
     }
     list
 }
-/// The name ends up inside single quotes, so quotes, line breaks and anything unusual are refused.
-fn plain(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 256 && name.chars().all(|c| c.is_ascii_alphanumeric() || " ._-$()&+@#{}".contains(c))
-}
 fn command(step: &str, name: &str) -> String {
     let run = if step == "start" { "Start-Service" } else { "Restart-Service -Force" };
-    format!("-NoProfile -NonInteractive -Command \"try{{{run} -Name '{name}' -ErrorAction Stop;exit 0}}catch{{$e=$_.Exception;while($e.InnerException){{$e=$e.InnerException}};if($e.NativeErrorCode){{exit $e.NativeErrorCode}};exit 1}}\"")
-}
-/// Runs Windows' own PowerShell, by full path, after Windows has asked the person.
-fn elevated(args: &str) -> Result<u32, String> {
-    let (verb, dir) = (wide("runas"), crate::win::windir().join("System32"));
-    let (file, args, dir) = (wide(&dir.join(r"WindowsPowerShell\v1.0\powershell.exe").to_string_lossy()), wide(args), wide(&dir.to_string_lossy()));
-    // SAFETY: every string ends in zero and outlives the call; the process handle is checked and closed once.
-    unsafe {
-        let mut i: SHELLEXECUTEINFOW = std::mem::zeroed();
-        i.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
-        i.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NO_CONSOLE;
-        i.hwnd = GetForegroundWindow();
-        i.lpVerb = verb.as_ptr();
-        i.lpFile = file.as_ptr();
-        i.lpParameters = args.as_ptr();
-        i.lpDirectory = dir.as_ptr();
-        i.nShow = SW_HIDE;
-        if ShellExecuteExW(&mut i) == 0 {
-            return Err(if GetLastError() == ERROR_CANCELLED { "Nothing was changed, because permission was not given".into() } else { "Windows could not ask for permission".into() });
-        }
-        if i.hProcess.is_null() {
-            return Err("Windows did not report what happened".into());
-        }
-        let done = WaitForSingleObject(i.hProcess, 90_000) == WAIT_OBJECT_0;
-        let mut code = 1;
-        let read = GetExitCodeProcess(i.hProcess, &mut code) != 0;
-        CloseHandle(i.hProcess);
-        if done && read { Ok(code) } else { Err("The service is taking longer than 90 seconds. Refresh to see its state".into()) }
-    }
+    format!("{run} -Name '{name}' -ErrorAction Stop")
 }
 pub fn run(name: &str, step: &str) -> Result<(), String> {
     if !plain(name) {

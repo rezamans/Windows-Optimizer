@@ -20,6 +20,7 @@ struct Tweak {
 const CDM: &str = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
 const ADV: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 const HIGH_PERF: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+const BALANCED: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
 const SCHEMES: &str = r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
 
 static ALL: &[Tweak] = &[
@@ -101,8 +102,17 @@ fn put(path: &str, name: &str, v: Option<&Raw>) -> Result<(), String> {
 fn plan() -> Option<String> {
     RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(SCHEMES).ok()?.get_value("ActivePowerScheme").ok()
 }
-fn has_high_perf() -> bool {
-    RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(format!(r"{SCHEMES}\{HIGH_PERF}")).is_ok()
+fn has(plan: &str) -> bool {
+    RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(format!(r"{SCHEMES}\{plan}")).is_ok()
+}
+/// What Windows 11 uses when nobody has changed the setting.
+fn standard(name: &str) -> V {
+    match name {
+        "01" => V::D(0),
+        "MinAnimate" => V::S("1"),
+        "MenuShowDelay" => V::S("400"),
+        _ => V::D(1),
+    }
 }
 fn set_plan(guid: &str) -> Result<(), String> {
     if guid.len() != 36 || !guid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
@@ -120,34 +130,37 @@ pub fn list() -> Vec<View> {
         .map(|t| {
             let power = t.id == "power";
             let done = if power { plan().is_some_and(|p| p.eq_ignore_ascii_case(HIGH_PERF)) } else { t.regs.iter().all(|(p, n, v)| get(p, n) == Ok(Some(raw(v)))) };
-            let na = (power && !done && (!has_high_perf() || plan().is_none())).then_some("This PC does not offer this plan");
+            let na = (power && !done && (!has(HIGH_PERF) || plan().is_none())).then_some("This PC does not offer this plan");
             View { id: t.id, level: t.level, name: t.name, effect: t.effect, cost: t.cost, done, na }
         })
         .collect()
 }
 
 /// Old values are on disk before the first write. If any write fails, everything is put back.
-pub fn apply(ids: &[String]) -> Result<(), String> {
+/// With `on` false the settings go to what Windows ships with; that can be undone from History as well.
+pub fn apply(ids: &[String], on: bool) -> Result<(), String> {
     let picked: Vec<&Tweak> = ids.iter().map(|i| ALL.iter().find(|t| t.id == i).ok_or(format!("Unknown setting: {i}"))).collect::<Result<_, _>>()?;
     let mut saved = vec![];
     for t in &picked {
         for (path, name, v) in t.regs {
-            let (old, new) = (get(path, name)?, raw(v));
+            let (old, new) = (get(path, name)?, if on { raw(v) } else { raw(&standard(name)) });
             if old.as_ref() != Some(&new) {
                 saved.push(Saved::Reg { path: path.to_string(), name: name.to_string(), old, new });
             }
         }
         if t.id == "power" {
-            let old = plan().filter(|_| has_high_perf()).ok_or("This PC does not offer the high performance plan")?;
-            if !old.eq_ignore_ascii_case(HIGH_PERF) {
-                saved.push(Saved::Power { old, new: HIGH_PERF.into() });
+            let to = if on { HIGH_PERF } else { BALANCED };
+            let old = plan().filter(|_| has(to)).ok_or("This PC does not offer that power plan")?;
+            if !old.eq_ignore_ascii_case(to) {
+                saved.push(Saved::Power { old, new: to.into() });
             }
         }
     }
     if saved.is_empty() {
         return Ok(());
     }
-    let id = history::add(picked.iter().map(|t| t.name).collect::<Vec<_>>().join(", "), saved.clone())?;
+    let names = picked.iter().map(|t| t.name).collect::<Vec<_>>().join(", ");
+    let id = history::add(if on { names } else { format!("Set back to the Windows default: {names}") }, saved.clone())?;
     for (i, s) in saved.iter().enumerate() {
         let r = match s {
             Saved::Reg { path, name, new, .. } => put(path, name, Some(new)),
@@ -168,8 +181,8 @@ pub fn apply(ids: &[String]) -> Result<(), String> {
 /// The history file can be edited by other programs, so undo touches only settings this app knows.
 fn known(s: &Saved) -> bool {
     match s {
-        Saved::Reg { path, name, new, .. } => ALL.iter().flat_map(|t| t.regs).any(|(p, n, v)| p == path && n == name && raw(v) == *new),
-        Saved::Power { new, .. } => new == HIGH_PERF,
+        Saved::Reg { path, name, new, .. } => ALL.iter().flat_map(|t| t.regs).any(|(p, n, v)| p == path && n == name && (raw(v) == *new || raw(&standard(n)) == *new)),
+        Saved::Power { new, .. } => new == HIGH_PERF || new == BALANCED,
     }
 }
 
@@ -249,12 +262,21 @@ mod tests {
         if list().iter().any(|t| t.done) {
             return; // a real PC where some are already on
         }
-        apply(&ids).unwrap();
+        apply(&ids, true).unwrap();
         assert!(list().iter().filter(|t| t.id != "power").all(|t| t.done));
         let id = history::load().unwrap().iter().find(|h| !h.saved.is_empty() && !h.undone).unwrap().id;
         undo(id).unwrap();
         assert_eq!(snap(), before);
         assert!(undo(id).is_err());
+        apply(&ids, true).unwrap();
+        apply(&ids, false).unwrap();
+        assert!(list().iter().filter(|t| t.id != "power").all(|t| !t.done));
+        for _ in 0..2 {
+            let id = history::load().unwrap().iter().find(|h| !h.saved.is_empty() && !h.undone).unwrap().id;
+            undo(id).unwrap();
+            history::remove(id).unwrap();
+        }
+        assert_eq!(snap(), before);
         history::remove(id).unwrap();
     }
     #[test]
@@ -270,7 +292,7 @@ mod tests {
     }
     #[test]
     fn unknown_ids_and_bad_plans_are_refused() {
-        assert!(apply(&["nope".into()]).is_err());
+        assert!(apply(&["nope".into()], true).is_err());
         assert!(set_plan("/delete x").is_err());
     }
 }

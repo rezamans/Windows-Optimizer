@@ -14,6 +14,10 @@ fn is_read_only() -> bool {
     win::read_only()
 }
 #[tauri::command(async)]
+fn get_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+#[tauri::command(async)]
 fn get_metrics() -> Res<metrics::Metrics> {
     metrics::read()
 }
@@ -25,9 +29,14 @@ fn list_tweaks() -> Vec<tweaks::View> {
 fn apply_tweaks(ids: Vec<String>) -> Res<Vec<metrics::Change>> {
     may_change()?;
     let before = metrics::baseline()?;
-    tweaks::apply(&ids)?;
+    tweaks::apply(&ids, true)?;
     std::thread::sleep(std::time::Duration::from_secs(4));
     Ok(metrics::compare(&before, &metrics::baseline()?))
+}
+#[tauri::command(async)]
+fn reset_tweak(id: String) -> Res<()> {
+    may_change()?;
+    tweaks::apply(&[id], false)
 }
 #[tauri::command(async)]
 fn scan_junk() -> Res<Vec<junk::Item>> {
@@ -70,9 +79,9 @@ fn get_facts(what: String) -> Res<serde_json::Value> {
     facts::get(&what)
 }
 #[tauri::command(async)]
-fn end_process(pid: u32, started: u64) -> Res<()> {
+fn end_process(targets: Vec<procs::Target>, admin: bool) -> Res<procs::Ended> {
     may_change()?;
-    procs::end(pid, started)
+    procs::end(&targets, admin)
 }
 #[tauri::command(async)]
 fn list_drivers() -> Res<serde_json::Value> {
@@ -135,7 +144,7 @@ fn main() {
             }
         }))
         .invoke_handler(tauri::generate_handler![
-            get_metrics, list_tweaks, apply_tweaks, scan_junk, clean_junk, list_startup, set_startup,
+            get_metrics, list_tweaks, apply_tweaks, reset_tweak, get_version, scan_junk, clean_junk, list_startup, set_startup,
             list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, restart_explorer, run_service, process_detail, list_history, undo_action,
             is_read_only, get_live, get_icon, get_timeline, list_ports, file_holders, pick_file
         ])

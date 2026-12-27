@@ -1,7 +1,7 @@
 // The shell around every page: commands, live strip, navigation, quick search, status line.
 // Each name is a Rust command in src-tauri/src/main.rs. In a plain browser sample.js answers instead.
 // A failed command shows an error, never sample numbers.
-const CMD={metrics:'get_metrics',tweaks:'list_tweaks',apply:'apply_tweaks',junk:'scan_junk',clean:'clean_junk',startup:'list_startup',setStartup:'set_startup',procs:'list_processes',detail:'process_detail',end:'end_process',drivers:'list_drivers',offered:'check_drivers',open:'open_page',facts:'get_facts',service:'run_service',explorer:'restart_explorer',history:'list_history',undo:'undo_action',locked:'is_read_only',live:'get_live',icon:'get_icon',timeline:'get_timeline',ports:'list_ports',holders:'file_holders',pick:'pick_file'};
+const CMD={metrics:'get_metrics',tweaks:'list_tweaks',apply:'apply_tweaks',junk:'scan_junk',clean:'clean_junk',startup:'list_startup',setStartup:'set_startup',procs:'list_processes',detail:'process_detail',version:'get_version',reset:'reset_tweak',end:'end_process',drivers:'list_drivers',offered:'check_drivers',open:'open_page',facts:'get_facts',service:'run_service',explorer:'restart_explorer',history:'list_history',undo:'undo_action',locked:'is_read_only',live:'get_live',icon:'get_icon',timeline:'get_timeline',ports:'list_ports',holders:'file_holders',pick:'pick_file'};
 const T=window.__TAURI__?.core;
 const call=async(k,a={})=>{if(!T)return structuredClone(window.SAMPLE[k](a));return T.invoke(CMD[k],a)};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],view=$('#view'),dlg=$('#dlg');
@@ -28,7 +28,7 @@ const PAGES=NAV.flatMap(([g,...p])=>p.map(([k,l])=>[k,l,g]));
 $('nav').innerHTML=`<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="5.5" fill="#A18BFF"/><ellipse cx="16" cy="16" rx="14" ry="6.5" transform="rotate(-28 16 16)" fill="none" stroke="#65E2DC" stroke-width="2"/><circle cx="27" cy="8.5" r="2.5" fill="#FF9E7A"/></svg><b>Windows Optimizer</b></div><button id="quick">${svg(I.find)}<span>Go to</span><kbd>Ctrl K</kbd></button>`+NAV.map(([g,...p])=>`<h2>${g}</h2>`+p.map(([k,l])=>`<button data-v="${k}">${svg(I[k])}${l}</button>`).join('')).join('');
 
 /* --- live readings --- */
-const N=90,hist=[];let M=null,ro=false,cur='home';
+const N=90,hist=[];let M=null,ro=false,cur='home',ver='';
 const C={cpu:'#8296FF',mem:'#B690FF',disk:'#FF9E7A',net:'#65E2DC',gpu:'#92E58A'};
 const PART={
  cpu:{n:'Processor',big:m=>[Math.round(m.cpu),'%'],sub:m=>m.cores.length+' logical processors',of:[m=>m.cpu],max:100},
@@ -43,7 +43,7 @@ const chart=(fs,c,max,least,w=300,h=60,src=hist)=>{const top=max||Math.max(least
 $('#strip').innerHTML=Object.keys(PART).map(k=>`<button data-v="performance" id="s-${k}"><span class="l"><i style="background:${C[k]}"></i>${PART[k].n}</span><strong></strong><small></small><svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"></svg></button>`).join('');
 const big=(k,m)=>{const [a,b]=PART[k].big(m);return `${e(a)}<em>${e(b)}</em>`};
 const strip=()=>{for(const k in PART){const b=$('#s-'+k),p=PART[k];b.querySelector('strong').innerHTML=big(k,M);b.querySelector('small').textContent=p.sub(M);b.querySelector('svg').innerHTML=chart(p.of,C[k],p.max,p.least)}
- $('#stat').innerHTML=`<span><i class="dot"></i>${T?'Live':'Sample data'}</span><span>Processor <b>${pc(M.cpu)}</b></span><span>Memory <b${M.mem>90?' class="warn"':''}>${M.memUsed.toFixed(1)} of ${M.memTotal} GB</b></span><span>Drive C: <b>${M.diskFree} GB free</b></span><span class="end">Windows on for ${lasted(M.uptime)}</span>${ro?'<span class="warn">Read-only, set by your organization</span>':''}`};
+ $('#stat').innerHTML=`<span><i class="dot"></i>${T?'Live':'Sample data'}</span><span>Processor <b>${pc(M.cpu)}</b></span><span>Memory <b${M.mem>90?' class="warn"':''}>${M.memUsed.toFixed(1)} of ${M.memTotal} GB</b></span><span>Drive C: <b>${M.diskFree} GB free</b></span><span class="end">Windows on for ${lasted(M.uptime)}</span>${ver?`<span>Version ${e(ver)}</span>`:''}${ro?'<span class="warn">Read-only, set by your organization</span>':''}`};
 
 /* --- program icons, asked for once each --- */
 const ICONS=new Map();
@@ -57,7 +57,7 @@ const icons=async()=>{if(busyIcons)return;busyIcons=true;try{for(;;){const n=$$(
 const tables={};
 /* cols: [key, title, cell(row), {n: number column, sort: value(row), hide: on narrow windows}] */
 const table=(id,cols,rows,o={})=>{const s=tables[id]??={by:o.by??cols[0][0],down:!!o.down},c=cols.find(c=>c[0]===s.by)||cols[0],v=c[3]?.sort||(r=>r[c[0]]);
- const r=[...rows].sort((a,b)=>{const x=v(a),y=v(b),d=typeof x==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true,sensitivity:'base'});return s.down?-d:d});
+ const r=[...rows].sort((a,b)=>{const x=v(a),y=v(b),d=typeof x==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true,sensitivity:'base'});return s.down?-d:d});if(o.keep)r.sort((a,b)=>(o.keep.get(a.id)??1e9)-(o.keep.get(b.id)??1e9));
  return `<table><thead><tr>${cols.map(([k,t,,p={}])=>`<th class="${p.n?'n':''} ${p.hide?'hide':''}" ${k===s.by?`aria-sort="${s.down?'descending':'ascending'}"`:''}><button data-sort="${id}|${k}|${p.n?1:0}">${t}</button>`).join('')}</thead><tbody>${r.slice(0,o.most||600).map(x=>`<tr${o.attr?' '+o.attr(x):''}>${cols.map(([,,f,p={}])=>`<td class="${p.n?'n':''} ${p.hide?'hide':''}">${f(x)}`).join('')}`).join('')||`<tr><td colspan="${cols.length}" class="dim">${o.none||'Nothing matches that search.'}`}</tbody></table>`};
 const search=(id,label,v='')=>`<input id="${id}" class="in" type="search" placeholder="${label}" aria-label="${label}" value="${e(v)}">`;
 const seg=(name,on,items)=>`<div class="seg" role="group">${items.map(([k,l])=>`<button data-seg="${name}|${k}" aria-pressed="${k===on}">${l}</button>`).join('')}</div>`;

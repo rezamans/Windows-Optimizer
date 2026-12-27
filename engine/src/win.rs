@@ -24,6 +24,52 @@ pub fn on_this_pc(path: &str) -> bool {
     b.len() > 3 && b[0].is_ascii_alphabetic() && &b[1..3] == b":\\" && path.encode_utf16().count() < 260
 }
 
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+/// The name ends up inside single quotes, so quotes, line breaks and anything unusual are refused.
+pub fn plain(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 256 && name.chars().all(|c| c.is_ascii_alphanumeric() || " ._-$()&+@#{}".contains(c))
+}
+/// Runs Windows' own PowerShell, by full path, after Windows has asked the person.
+/// Only modules from Windows' own folder are loaded, so nothing in the person's folders can use the permission.
+/// `step` is built only from fixed text, numbers and names that passed `plain`. Returns the Windows error number, 0 when it worked.
+pub fn elevated(step: &str) -> Result<u32, String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NO_CONSOLE, SHELLEXECUTEINFOW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE};
+    if step.contains(['"', '\n', '\r']) || step.len() > 6000 {
+        return Err("This step cannot be passed on safely".into());
+    }
+    let args = format!("-NoProfile -NonInteractive -Command \"$env:PSModulePath=$PSHOME+'\\Modules';try{{{step};exit 0}}catch{{$e=$_.Exception;while($e.InnerException){{$e=$e.InnerException}};if($e.NativeErrorCode){{exit $e.NativeErrorCode}};exit 1}}\"");
+    let (verb, dir) = (wide("runas"), windir().join("System32"));
+    let (file, args, dir) = (wide(&dir.join(r"WindowsPowerShell\v1.0\powershell.exe").to_string_lossy()), wide(&args), wide(&dir.to_string_lossy()));
+    // SAFETY: every string ends in zero and outlives the call; the process handle is checked and closed once.
+    unsafe {
+        let mut i: SHELLEXECUTEINFOW = std::mem::zeroed();
+        i.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        i.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NO_CONSOLE;
+        i.hwnd = GetForegroundWindow();
+        i.lpVerb = verb.as_ptr();
+        i.lpFile = file.as_ptr();
+        i.lpParameters = args.as_ptr();
+        i.lpDirectory = dir.as_ptr();
+        i.nShow = SW_HIDE;
+        if ShellExecuteExW(&mut i) == 0 {
+            return Err(if GetLastError() == ERROR_CANCELLED { "Nothing was changed, because permission was not given".into() } else { "Windows could not ask for permission".into() });
+        }
+        if i.hProcess.is_null() {
+            return Err("Windows did not report what happened".into());
+        }
+        let done = WaitForSingleObject(i.hProcess, 90_000) == WAIT_OBJECT_0;
+        let mut code = 1;
+        let read = GetExitCodeProcess(i.hProcess, &mut code) != 0;
+        CloseHandle(i.hProcess);
+        if done && read { Ok(code) } else { Err("This is taking longer than 90 seconds. Refresh to see the result".into()) }
+    }
+}
+
 /// True when the app was started as administrator.
 pub fn is_admin() -> bool {
     // SAFETY: takes no arguments and only reads this process's token.
@@ -126,6 +172,20 @@ pub fn open(page: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use std::io::{Error, ErrorKind};
+    #[test]
+    fn nothing_can_break_out_of_the_elevated_step() {
+        assert!(super::elevated("a\" & calc").is_err() && super::elevated("a\nb").is_err());
+    }
+    #[test]
+    #[ignore = "asks for administrator rights"]
+    fn the_elevated_step_loads_only_windows_modules_and_reports_errors() {
+        if !super::is_admin() {
+            return;
+        }
+        assert_eq!(super::elevated("if($env:PSModulePath -ne $PSHOME+'\\Modules'){exit 7};if((Get-Command Start-Service).Module.ModuleBase -notlike ($PSHOME+'*')){exit 8}"), Ok(0));
+        assert_eq!(super::elevated("exit 5"), Ok(5));
+        assert_eq!(super::elevated("Start-Service -Name 'no such service' -ErrorAction Stop"), Ok(1));
+    }
     #[test]
     fn an_unclear_policy_locks_the_app() {
         assert!(!super::locked(Ok(0)) && super::locked(Ok(1)));

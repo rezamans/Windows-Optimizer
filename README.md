@@ -5,7 +5,7 @@ A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tau
 **See this PC**
 - **Overview** and a live strip on every page: processor, memory, disks, network and graphics
 - **Live map**: every program is a planet around the processor. Size is memory; closer, warmer and quicker is more processor use
-- **Processes**: grouped by app, with icons, sorting, filters and a detail panel. Windows, services, security and VPN processes are protected; Windows Explorer can be restarted
+- **Processes**: grouped by app, with icons, sorting, filters and a detail panel. End one process or a whole app. Windows, services, security and VPN processes are protected; Windows Explorer can be restarted
 - **Performance, Cores, Disks, Network**: live charts, disk health, adapters and addresses
 - **Specifications**: what the PC is made of, without serial numbers
 - **Slow moments**: go back over the last hour and see what was busy, plus programs whose memory keeps growing. Kept in memory only
@@ -42,7 +42,7 @@ Sign the installer with your own certificate before a wider rollout, and test it
 
 ## What it never does
 
-- It does not run as administrator. Only starting or restarting a service asks Windows for that right, for that one step. It has no telemetry, account or ads
+- It does not run as administrator. Four steps ask Windows for that right, each time and for that step only: starting a service, restarting one, ending an app that was opened as administrator, and switching a startup app for all users. It has no telemetry, account or ads
 - It does not touch Defender, the firewall, Windows Update settings or group policy, and it never stops, disables or removes a service
 - It does not clean the registry, trim memory or install drivers. Driver installs are left to Windows Update
 - It does not open network paths when looking up a file or an icon
@@ -57,7 +57,7 @@ The app itself contacts no server. "Check Windows Update" asks Windows Update on
 - Slow moments covers only the time the app is open
 - Without administrator rights, Windows may not reveal every system program that holds a file
 - Early version. Try it on a test PC first
-- Startup apps installed from the Microsoft Store, and apps that start for all users, are changed in Windows itself
+- Startup apps installed from the Microsoft Store are changed in Windows itself
 - Deleted files cannot be restored; undo covers settings only
 - The values needed for undo stay in `%LOCALAPPDATA%\Windows Optimizer History` after an uninstall. Delete that folder if you no longer want them
 
