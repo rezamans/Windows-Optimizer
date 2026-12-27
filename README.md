@@ -18,6 +18,7 @@ A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tau
 - **Optimize**: reversible settings, each with its effect and its cost, measured before and after. If nothing improved, the app says so
 - **Cleanup**: your temporary files, browser cache, crash reports and Recycle Bin, only after you confirm
 - **Startup apps**: switch apps off at sign-in
+- **Folder sizes**: see what fills a drive or a folder, as a map and a list, with the largest files
 - **Drivers**: find devices without a working driver, and install missing or newer drivers from Windows Update
 - **History**: what the app did, with undo for settings
 

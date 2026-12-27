@@ -85,13 +85,13 @@ pub fn run(sid: &str, folder: &str) -> Result<Done, String> {
     Ok(d)
 }
 /// The Windows window for choosing a folder. None when it is closed without a choice.
-pub fn pick() -> Option<String> {
+pub fn pick(what: &'static str) -> Option<String> {
     use windows_sys::Win32::System::{Com::CoTaskMemFree, Ole::{OleInitialize, OleUninitialize}};
     use windows_sys::Win32::UI::Shell::{SHBrowseForFolderW, SHGetPathFromIDListW, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW};
     // This window needs a thread of its own that was set up for it.
     let owner = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as usize;
     std::thread::spawn(move || {
-        let title = wide("Choose where the backup is saved");
+        let title = wide(what);
         let mut b = [0u16; 260];
         // SAFETY: the struct is zeroed as the call expects, the texts outlive it, and the returned list is freed once.
         unsafe {

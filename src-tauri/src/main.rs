@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use engine::{backup, drivers, facts, history, icon, junk, metrics, procs, services, startup, tweaks, users, who, win};
+use engine::{backup, drivers, facts, history, icon, junk, metrics, procs, services, sizes, startup, tweaks, users, who, win};
 
 type Res<T> = Result<T, String>;
 
@@ -85,8 +85,8 @@ fn remove_profile(sid: String) -> Res<()> {
     users::remove_profile(&sid)
 }
 #[tauri::command(async)]
-fn pick_folder() -> Option<String> {
-    backup::pick()
+fn pick_folder(save: bool) -> Option<String> {
+    backup::pick(if save { "Choose where the backup is saved" } else { "Choose a folder to measure" })
 }
 #[tauri::command(async)]
 fn backup_profile(sid: String, folder: String) -> Res<backup::Done> {
@@ -106,6 +106,30 @@ fn search_catalog(hw: String) -> Res<()> {
 fn open_tool(name: String) -> Res<()> {
     may_change()?;
     facts::open_tool(&name)
+}
+#[tauri::command(async)]
+fn size_start(path: String) -> Res<()> {
+    sizes::start(&path)
+}
+#[tauri::command(async)]
+fn size_stop() {
+    sizes::stop()
+}
+#[tauri::command(async)]
+fn size_state() -> Option<sizes::State> {
+    sizes::state()
+}
+#[tauri::command(async)]
+fn size_view(id: u32) -> Res<sizes::View> {
+    sizes::view(id)
+}
+#[tauri::command(async)]
+fn size_biggest() -> Res<Vec<sizes::Item>> {
+    sizes::biggest()
+}
+#[tauri::command(async)]
+fn size_show(id: u32, file: String) -> Res<()> {
+    sizes::show(id, &file)
 }
 #[tauri::command(async)]
 fn restart_explorer() -> Res<()> {
@@ -183,7 +207,7 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, reset_tweak, get_version, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, restart_explorer, run_service, process_detail, list_history, undo_action,
+            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, restart_explorer, run_service, process_detail, list_history, undo_action,
             is_read_only, get_live, get_icon, list_ports, file_holders, pick_file
         ])
         .run(tauri::generate_context!())

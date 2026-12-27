@@ -1,0 +1,31 @@
+// Folder sizes: a map of coloured boxes and a table of the same facts. Nothing is deleted here.
+let sz={mode:'folders',view:null,big:[],state:null,vols:[]};
+/* squarified: each box keeps close to a square, so sizes can be compared by eye */
+const boxes=(items,x,y,w,h)=>{const out=[],sum=items.reduce((a,i)=>a+i.bytes,0);if(!sum||w<=0||h<=0)return out;const k=w*h/sum;let l=items.filter(i=>i.bytes>0).map(i=>({i,a:i.bytes*k}));
+ const worst=(r,s)=>{const t=r.reduce((a,b)=>a+b.a,0);return Math.max(...r.map(b=>Math.max(s*s*b.a/(t*t),t*t/(s*s*b.a))))};
+ while(l.length){const s=Math.min(w,h),r=[l[0]];let n=1;while(n<l.length&&worst([...r,l[n]],s)<=worst(r,s))r.push(l[n++]);l=l.slice(n);const t=r.reduce((a,b)=>a+b.a,0)/s;let p=0;
+  for(const b of r){const q=b.a/t;out.push(w>=h?{i:b.i,x,y:y+p,w:t,h:q}:{i:b.i,x:x+p,y,w:q,h:t});p+=q}
+  if(w>=h){x+=t;w-=t}else{y+=t;h-=t}if(s<=0)break}
+ return out};
+V.sizes=async()=>{const [d,s]=await Promise.all([known('disks').catch(()=>({volumes:[]})),call('sizeState')]);sz.vols=list(d.volumes);sz.state=s;if(s?.done&&!sz.view){sz.view=await call('sizeView',{id:0});sz.big=await call('sizeBig')}
+ return head('Folder sizes','See what fills a drive. Only names and sizes are read, and nothing is changed or deleted here.',sz.vols.filter(v=>v.drive).map(v=>`<button class="btn q" data-zs="${e(v.drive.slice(0,2))}\\">Scan ${e(v.drive.slice(0,2))}</button>`).join('')+'<button class="btn q" id="zf">Choose a folder</button>')+'<div id="zb"></div>'};
+const NOTE='Files that are only in OneDrive count as zero.';
+const drawSizes=()=>{const o=$('#zb');if(!o)return;const s=sz.state;
+ $$('[data-zs],#zf').forEach(b=>b.disabled=!!s&&!s.done);
+ if(!s){o.innerHTML='<div class="card"><h2>Choose what to measure</h2><p class="dim">A whole drive usually takes from a few seconds to a few minutes. You can leave this page while it runs.</p></div>';return}
+ if(!s.done){o.innerHTML=`<div class="card top"><div><h2>Measuring ${e(s.root)}</h2><p class="num">${(+s.files).toLocaleString()} files, ${bytes(s.bytes)} so far</p></div><button class="btn q" id="zx">Stop</button></div>`;return}
+ const v=sz.view;if(!v)return;const top=v.way.length===1,vol=top&&sz.vols.find(x=>x.drive&&(x.drive.slice(0,2)+'\\').toLowerCase()===v.path.toLowerCase()),gap=vol?vol.size-vol.free-v.bytes:0,q=(sz.q||'').toLowerCase();
+ const rows=(sz.mode==='files'?sz.big:v.items).filter(i=>!q||(i.name+' '+i.path).toLowerCase().includes(q)),all=sz.mode==='files'?(+sz.state.bytes||1):v.bytes||1;
+ o.innerHTML=`${s.stopped?'<p class="warn gap">The scan was stopped, so these sizes are not complete.</p>':''}<div class="bartop zt"><span>${seg('zm',sz.mode,[['folders','Folders'],['files','Largest files']])}</span>${search('zq','Search this list',sz.q)}</div>
+ ${sz.mode==='folders'?`<p class="way">${v.way.map(([id,n],i)=>i<v.way.length-1?`<button data-zo="${+id}">${e(n)}</button>`:`<b>${e(n)}</b>`).join('<span class="dim"> › </span>')}<span class="dim num"> ${bytes(v.bytes)} in ${(+v.files).toLocaleString()} files</span></p><div id="zm" role="group" aria-label="Sizes as boxes. The table below has the same facts."></div>`:''}
+ <section class="card flush" style="margin-top:14px"><div class="scroll">${table('sz',[['name','Name',i=>`<div class="nm">${svg(i.folder?'M3 6h6l2 2h10v11H3z':'M6 3h8l4 4v14H6zM14 3v4h4')}<span>${i.folder&&!i.locked?`<button class="lk" data-zo="${+i.id}">${e(i.name)}</button>`:e(i.name)}${i.locked?' <span class="tag">Needs administrator rights</span>':''}${i.path?`<small class="path" style="display:block;margin:0">${e(i.path)}</small>`:''}</span></div>`],['bytes','Size',i=>i.locked?'<span class="dim">Unknown</span>':bytes(i.bytes),{n:1}],['share','Share',i=>`<span class="num">${pc(i.bytes/all*100,1)}</span>${meter(i.bytes/all*100,'var(--v)',101)}`,{sort:i=>i.bytes,hide:1}],...(sz.mode==='files'?[]:[['files','Files',i=>i.folder?(+i.files).toLocaleString():'',{n:1,hide:1}]]),['show','',i=>`<button class="btn q" data-zw="${+i.id}" data-zn="${i.folder?'':e(i.name)}" aria-label="Show ${e(i.name)} in Explorer">Show in Explorer</button>`,{n:1,sort:i=>i.name}]],rows,{by:'bytes',down:true,most:300})}</div></section>
+ <p class="key">${gap>1e9?`Windows counts ${bytes(gap)} more on this drive than this scan could see. `:gap<-1e9?'Some Windows files have more than one name, so this adds up to more than the drive uses. ':''}${v.locked?`${(+v.locked).toLocaleString()} folder${v.locked>1?'s':''} could not be opened without administrator rights. `:''}${NOTE}</p>`;
+ const m=$('#zm');if(m){const w=m.clientWidth,h=m.clientHeight,l=v.items.filter(i=>i.bytes>0),shown=l.slice(0,40),rest=l.slice(40).reduce((a,i)=>a+i.bytes,0)+Math.max(0,v.bytes-l.reduce((a,i)=>a+i.bytes,0));if(rest)shown.push({name:'Everything else',bytes:rest,rest:1});
+  m.innerHTML=boxes(shown.sort((a,b)=>b.bytes-a.bytes),0,0,w,h).map(b=>{const go=b.i.folder&&!b.i.locked,t=go?'button':'div',txt=b.w>64&&b.h>34?`<b>${e(b.i.name)}</b>${b.h>52?`<span>${bytes(b.i.bytes)}</span>`:''}`:'';return `<${t} class="bx${b.i.rest||!b.i.folder?' f':''}" ${go?`data-zo="${+b.i.id}"`:''} title="${e(b.i.name)}, ${bytes(b.i.bytes)}" ${go?`aria-label="Open ${e(b.i.name)}, ${bytes(b.i.bytes)}"`:''} style="left:${b.x.toFixed(1)}px;top:${b.y.toFixed(1)}px;width:${Math.max(0,b.w-3).toFixed(1)}px;height:${Math.max(0,b.h-3).toFixed(1)}px;--h:${hue(b.i.name)}">${txt}</${t}>`}).join('')}
+ const i=$('#zq');i.oninput=()=>{sz.q=i.value;const at=i.selectionStart;drawSizes();const n=$('#zq');n.focus();n.setSelectionRange(at,at)}};
+let zt=null;
+const watchSizes=async()=>{clearTimeout(zt);try{sz.state=await call('sizeState');if(sz.state?.done&&!sz.view){sz.view=await call('sizeView',{id:0});sz.big=await call('sizeBig');if(cur!=='sizes')toast(sz.state.root+' is measured. See Folder sizes',6000)}}catch(x){toast(x?.message||String(x),6000)}if(cur==='sizes')drawSizes();if(sz.state&&!sz.state.done)zt=setTimeout(watchSizes,400)};
+const measure=async path=>{await call('sizeStart',{path});sz.view=null;sz.big=[];sz.q='';await watchSizes()};
+const openSize=async id=>{sz.view=await call('sizeView',{id});sz.mode='folders';sz.q='';if(cur==='sizes')drawSizes()};
+ON.sizes=()=>{drawSizes();if(sz.state&&!sz.state.done)watchSizes()};
+let zr;addEventListener('resize',()=>{clearTimeout(zr);zr=setTimeout(()=>{if(cur==='sizes'&&sz.view)drawSizes()},150)});

@@ -11,6 +11,7 @@ pub mod junk;
 pub mod metrics;
 pub mod procs;
 pub mod services;
+pub mod sizes;
 pub mod startup;
 pub mod tweaks;
 pub mod users;
