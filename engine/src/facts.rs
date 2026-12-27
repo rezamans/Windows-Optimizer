@@ -18,7 +18,7 @@ foreach($a in G Win32_SoundDevice){A 'Sound' $a.Name ([string]$a.Manufacturer)}
 foreach($a in G Win32_Battery){A 'Battery' $a.Name ([string]$a.EstimatedChargeRemaining+'% charged')}
 ConvertTo-Json -InputObject @($p) -Compress";
 
-const DISKS: &str = r"$d=@(try{Get-PhysicalDisk|ForEach-Object{[pscustomobject]@{id=[string]$_.DeviceId;name=[string]$_.FriendlyName;kind=[string]$_.MediaType;bus=[string]$_.BusType;health=[string]$_.HealthStatus;size=[double]$_.Size}}}catch{Get-CimInstance Win32_DiskDrive|ForEach-Object{[pscustomobject]@{id=[string]$_.Index;name=[string]$_.Model;kind='';bus=[string]$_.InterfaceType;health='';size=[double]$_.Size}}})
+const DISKS: &str = r"$d=@(try{Get-PhysicalDisk|Sort-Object{[int]$_.DeviceId}|ForEach-Object{[pscustomobject]@{id=[string]$_.DeviceId;name=[string]$_.FriendlyName;kind=[string]$_.MediaType;bus=[string]$_.BusType;health=[string]$_.HealthStatus;size=[double]$_.Size}}}catch{Get-CimInstance Win32_DiskDrive|ForEach-Object{[pscustomobject]@{id=[string]$_.Index;name=[string]$_.Model;kind='';bus=[string]$_.InterfaceType;health='';size=[double]$_.Size}}})
 $v=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3 or DriveType=2'|Where-Object{$_.Size}|ForEach-Object{[pscustomobject]@{drive=[string]$_.DeviceID;label=[string]$_.VolumeName;fs=[string]$_.FileSystem;size=[double]$_.Size;free=[double]$_.FreeSpace}})
 ConvertTo-Json -InputObject ([pscustomobject]@{disks=$d;volumes=$v}) -Compress -Depth 4";
 
@@ -62,7 +62,10 @@ fn apps() -> Vec<App> {
     v
 }
 fn date(s: &str) -> String {
-    if s.len() == 8 && s.bytes().all(|b| b.is_ascii_digit()) { format!("{}-{}-{}", &s[..4], &s[4..6], &s[6..]) } else { String::new() }
+    // Some installers write something else here, so an impossible date is left out.
+    let n = |r: std::ops::Range<usize>| s.get(r).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
+    let real = s.len() == 8 && s.bytes().all(|b| b.is_ascii_digit()) && (1..=12).contains(&n(4..6)) && (1..=31).contains(&n(6..8));
+    if real { format!("{}-{}-{}", &s[..4], &s[4..6], &s[6..]) } else { String::new() }
 }
 /// The interface can only choose from these names.
 pub fn get(what: &str) -> Result<Value, String> {
@@ -86,7 +89,7 @@ mod tests {
     fn only_known_pages_answer() {
         assert!(get("hardware; calc").is_err());
         assert!(get("apps").unwrap().is_array());
-        assert_eq!((date("20260131"), date("1/31/26")), ("2026-01-31".into(), String::new()));
+        assert_eq!((date("20260131"), date("1/31/26"), date("20254721")), ("2026-01-31".into(), String::new(), String::new()));
     }
     #[test]
     #[ignore = "needs PowerShell on real Windows"]

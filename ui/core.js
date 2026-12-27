@@ -6,8 +6,9 @@ const T=window.__TAURI__?.core;
 const call=async(k,a={})=>{if(!T)return structuredClone(window.SAMPLE[k](a));return T.invoke(CMD[k],a)};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],view=$('#view'),dlg=$('#dlg');
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
-const gb=mb=>mb>=1000?(mb/1000).toFixed(1)+' GB':mb>=10||!mb?Math.round(mb)+' MB':(+mb).toFixed(1)+' MB';
-const bytes=b=>b>=1e12?(b/1e12).toFixed(1)+' TB':b>=1e9?(b/1e9).toFixed(b>=1e11?0:1)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':b>=1e3?Math.round(b/1e3)+' KB':Math.round(b)+' B';
+/* sizes follow Windows: 1 KB is 1024 bytes */
+const gb=mb=>mb>=1000?(mb/1024).toFixed(1)+' GB':mb>=10||!mb?Math.round(mb)+' MB':(+mb).toFixed(1)+' MB';
+const bytes=b=>{let i=0;while(b>=1000&&i<4){b/=1024;i++}return (i<2||b>=100?Math.round(b):b.toFixed(1))+' '+['B','KB','MB','GB','TB'][i]};
 const rate=b=>bytes(+b||0)+'/s',pc=(v,d=0)=>(+v).toFixed(d)+'%';
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const lasted=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d} d ${h} h`:h?`${h} h ${m} min`:`${m} min`};

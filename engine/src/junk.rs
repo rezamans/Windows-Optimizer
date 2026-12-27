@@ -119,7 +119,7 @@ fn empty_bin() -> Result<(), String> {
     if r == 0 { Ok(()) } else { Err(format!("The Recycle Bin could not be emptied ({r:#x})")) }
 }
 
-const MB: f64 = 1_000_000.0;
+const MB: f64 = 1_048_576.0;
 pub fn scan() -> Result<Vec<Item>, String> {
     let (root, run) = (local()?, crate::procs::names()?);
     let size = |id| total(id, &root, &run, false).bytes as f64 / MB;

@@ -71,6 +71,8 @@ impl Snapshot {
         Self { cpu: 1.0, mem: 1.0, cores: vec![], free_mb: 1.0, total_mb: 1.0, all: vec![Usage { by, cpu: 1.0, mb: 1.0, private_mb: 1.0, io: 0 }] }
     }
 }
+/// Sizes follow Windows, where 1 MB is 1024 x 1024 bytes.
+const MB: f64 = 1_048_576.0;
 static SYS: Mutex<Option<System>> = Mutex::new(None);
 
 fn refresh(s: &mut System) {
@@ -161,13 +163,13 @@ pub fn snapshot() -> Result<Snapshot, String> {
         cpu: s.global_cpu_usage(),
         mem: s.used_memory() as f64 / (s.total_memory() as f64).max(1.0) * 100.0,
         cores: s.cpus().iter().map(|c| c.usage()).collect(),
-        free_mb: s.available_memory() as f64 / 1e6,
-        total_mb: s.total_memory() as f64 / 1e6,
+        free_mb: s.available_memory() as f64 / MB,
+        total_mb: s.total_memory() as f64 / MB,
         all: s
             .processes()
             .iter()
             .filter(|(pid, _)| pid.as_u32() != 0)
-            .filter_map(|(pid, p)| Some(Usage { by: brief(s, *pid)?, cpu: p.cpu_usage() / cores, mb: p.memory() as f64 / 1e6, private_mb: p.virtual_memory() as f64 / 1e6, io: io(p) }))
+            .filter_map(|(pid, p)| Some(Usage { by: brief(s, *pid)?, cpu: p.cpu_usage() / cores, mb: p.memory() as f64 / MB, private_mb: p.virtual_memory() as f64 / MB, io: io(p) }))
             .collect(),
     })
 }
@@ -311,7 +313,7 @@ pub fn list() -> Result<Vec<Item>, String> {
                     app: b.app,
                     cpu: p.cpu_usage() / cores,
                     gpu: gpu.get(&id).copied().unwrap_or(0.0),
-                    mb: p.memory() as f64 / 1e6,
+                    mb: p.memory() as f64 / MB,
                     io: io[&(id, b.started)],
                     threads,
                     parent,
@@ -353,7 +355,7 @@ pub fn detail(pid: u32, started: u64) -> Result<Detail, String> {
         started,
         threads: threads.0,
         handles: handles(pid),
-        private_mb: p.virtual_memory() as f64 / 1e6,
+        private_mb: p.virtual_memory() as f64 / MB,
         io_total: io(p) as f64,
     })
 }
@@ -365,7 +367,7 @@ pub fn memory_by_path() -> Result<HashMap<String, f64>, String> {
         let mut m = HashMap::new();
         for p in s.processes().values() {
             if let Some(e) = p.exe() {
-                *m.entry(e.to_string_lossy().to_lowercase()).or_insert(0.0) += p.memory() as f64 / 1e6;
+                *m.entry(e.to_string_lossy().to_lowercase()).or_insert(0.0) += p.memory() as f64 / MB;
             }
         }
         m
