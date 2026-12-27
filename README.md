@@ -2,16 +2,23 @@
 
 A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tauri 2.
 
-- **Home and Performance**: live processor, memory, drive and network readings
-- **Optimize**: reversible settings, each with its effect and its cost, measured before and after. If nothing improved, the app says so
-- **Cleanup**: your temporary files, browser cache, crash reports and Recycle Bin, only after you confirm
-- **Startup apps**: switch apps off at sign-in without removing them
-- **Drivers**: what is installed, and what Windows Update offers for your hardware
-- **Live map**: every program as a glass block. Ground is memory, height is processor, bare ground is free memory
+**See this PC**
+- **Overview** and a live strip on every page: processor, memory, disks, network and graphics
+- **Live map**: every program is a planet around the processor. Size is memory; closer, warmer and quicker is more processor use
+- **Processes**: grouped by app, with icons, sorting, filters and a detail panel. Windows, services, security and VPN processes are protected
+- **Performance, Cores, Disks, Network**: live charts, disk health, adapters and addresses
+- **Specifications**: what the PC is made of, without serial numbers
 - **Slow moments**: go back over the last hour and see what was busy, plus programs whose memory keeps growing. Kept in memory only
 - **File or port in use**: the program behind "file is in use" or a busy port
-- **Processes**: search and end apps. Windows, services, security and VPN processes are protected
+- **Installed apps, Services, Users, Events**: read-only lists. Changes are left to the matching Windows page
+
+**Take care of it**
+- **Optimize**: reversible settings, each with its effect and its cost, measured before and after. If nothing improved, the app says so
+- **Cleanup**: your temporary files, browser cache, crash reports and Recycle Bin, only after you confirm
+- **Startup apps** and **Drivers**: switch apps off at sign-in, and see what Windows Update offers for your hardware
 - **History**: what the app did, with undo for settings
+
+Press Ctrl+K to go to any page or running program.
 
 ## Install
 
@@ -37,13 +44,15 @@ Sign the installer with your own certificate before a wider rollout, and test it
 - It does not run as administrator, and it has no telemetry, account or ads
 - It does not touch Defender, the firewall, Windows Update settings, group policy or services
 - It does not clean the registry, trim memory or install drivers. Driver installs are left to Windows Update
-- It does not open network paths when looking up a file
+- It does not open network paths when looking up a file or an icon
+- It does not collect command lines. One is read only when you open that process, and it is not stored
 - Cleanup is off if you start it as administrator, and it does not follow links out of the folders it cleans, and it skips the cache of browsers that are open
 
 The app itself contacts no server. "Check Windows Update" asks Windows Update on your PC.
 
 ## Known limits
 
+- File activity counts everything a program reads and writes, including devices. Network use per program and temperatures need administrator rights, so they are not shown
 - Slow moments covers only the time the app is open
 - Without administrator rights, Windows may not reveal every system program that holds a file
 - Early version. Try it on a test PC first

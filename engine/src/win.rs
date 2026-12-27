@@ -18,6 +18,12 @@ pub fn windir() -> PathBuf {
     PathBuf::from(std::ffi::OsString::from_wide(&b[..n]))
 }
 
+/// A plain path on a drive letter. Never a server, a device or something relative.
+pub fn on_this_pc(path: &str) -> bool {
+    let b = path.as_bytes();
+    b.len() > 3 && b[0].is_ascii_alphabetic() && &b[1..3] == b":\\" && path.encode_utf16().count() < 260
+}
+
 /// True when the app was started as administrator.
 pub fn is_admin() -> bool {
     // SAFETY: takes no arguments and only reads this process's token.
@@ -102,8 +108,19 @@ pub fn powershell(script: &'static str) -> Result<serde_json::Value, String> {
     serde_json::from_str(text).map_err(|e| format!("Unexpected answer from Windows: {e}"))
 }
 
-pub fn open_optional_updates() -> Result<(), String> {
-    Command::new(windir().join("explorer.exe")).arg("ms-settings:windowsupdate-optionalupdates").spawn().map(|_| ()).map_err(|e| e.to_string())
+/// Opens the Windows page that makes a change this app leaves to Windows.
+pub fn open(page: &str) -> Result<(), String> {
+    let arg = match page {
+        "updates" => "ms-settings:windowsupdate-optionalupdates".into(),
+        "apps" => "ms-settings:appsfeatures".into(),
+        "storage" => "ms-settings:storagesense".into(),
+        "network" => "ms-settings:network-status".into(),
+        "users" => "ms-settings:otherusers".into(),
+        "services" | "events" => windir().join("System32").join(if page == "services" { "services.msc" } else { "eventvwr.msc" }).into_os_string(),
+        _ => return Err("Unknown page".into()),
+    };
+    let arg: std::ffi::OsString = arg;
+    Command::new(windir().join("explorer.exe")).arg(arg).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

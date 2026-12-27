@@ -251,7 +251,7 @@ mod tests {
         }
         apply(&ids).unwrap();
         assert!(list().iter().filter(|t| t.id != "power").all(|t| t.done));
-        let id = history::load().unwrap()[0].id;
+        let id = history::load().unwrap().iter().find(|h| !h.saved.is_empty() && !h.undone).unwrap().id;
         undo(id).unwrap();
         assert_eq!(snap(), before);
         assert!(undo(id).is_err());

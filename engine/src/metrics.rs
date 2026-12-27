@@ -14,6 +14,17 @@ pub struct Metrics {
     disk: f64,
     disk_free: u64,
     net: f64,
+    /// Bytes each second on the busiest adapter.
+    down: f64,
+    up: f64,
+    /// Bytes each second, all disks together.
+    read: f64,
+    write: f64,
+    disks: Vec<crate::counters::Disk>,
+    gpu: Option<f64>,
+    cores: Vec<f32>,
+    /// Seconds since Windows started.
+    uptime: u64,
 }
 
 struct Live {
@@ -52,7 +63,8 @@ pub fn read() -> Result<Metrics, String> {
     let secs = l.at.elapsed().as_secs_f64().max(0.1);
     l.at = Instant::now();
     // The busiest adapter, not the sum: VPN and virtual adapters repeat the same traffic.
-    let bytes = l.nets.values().map(|n| n.received() + n.transmitted()).max().unwrap_or(0);
+    let (down, up) = l.nets.values().map(|n| (n.received(), n.transmitted())).max_by_key(|n| n.0 + n.1).unwrap_or((0, 0));
+    let c = crate::counters::read();
     let (used, total) = (l.sys.used_memory() as f64, l.sys.total_memory() as f64);
     if total == 0.0 {
         return Err("Windows did not report the memory size".into());
@@ -65,7 +77,15 @@ pub fn read() -> Result<Metrics, String> {
         mem_total: round1(total / GB),
         disk: 100.0 - free as f64 / size as f64 * 100.0,
         disk_free: (free as f64 / GB) as u64,
-        net: bytes as f64 * 8.0 / 1e6 / secs,
+        net: (down + up) as f64 * 8.0 / 1e6 / secs,
+        down: down as f64 / secs,
+        up: up as f64 / secs,
+        read: c.disks.iter().map(|d| d.read).sum(),
+        write: c.disks.iter().map(|d| d.write).sum(),
+        disks: c.disks,
+        gpu: c.gpu,
+        cores: l.sys.cpus().iter().map(|c| c.usage()).collect(),
+        uptime: System::uptime().unwrap_or(0),
     })
 }
 

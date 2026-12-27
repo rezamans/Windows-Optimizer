@@ -3,6 +3,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
+use std::time::Instant;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 #[derive(Serialize)]
@@ -11,9 +12,27 @@ pub struct Item {
     started: u64,
     name: String,
     app: String,
+    /// What the maker calls it, from the program file.
+    title: String,
     cpu: f32,
+    gpu: f64,
     mb: f64,
+    io: f64,
+    threads: u32,
+    parent: u32,
     pub lock: Option<&'static str>,
+}
+/// What the side panel shows about one process.
+#[derive(Serialize)]
+pub struct Detail {
+    path: String,
+    command: String,
+    parent: String,
+    started: u64,
+    threads: u32,
+    handles: Option<u32>,
+    private_mb: f64,
+    io_total: f64,
 }
 /// Who a process is, and whether it may be ended.
 #[derive(Serialize, Clone)]
@@ -34,17 +53,22 @@ pub struct Usage {
     pub mb: f64,
     /// Memory only this process uses, which is what grows when a program leaks.
     pub private_mb: f64,
+    /// Bytes read and written since the process started.
+    io: u64,
 }
 pub struct Snapshot {
     pub cpu: f32,
     pub mem: f64,
+    cores: Vec<f32>,
+    free_mb: f64,
+    total_mb: f64,
     pub all: Vec<Usage>,
 }
 #[cfg(test)]
 impl Snapshot {
     pub fn sample(pid: u32) -> Self {
         let by = Brief { pid, started: 1, app: "a".into(), lock: None };
-        Self { cpu: 1.0, mem: 1.0, all: vec![Usage { by, cpu: 1.0, mb: 1.0, private_mb: 1.0 }] }
+        Self { cpu: 1.0, mem: 1.0, cores: vec![], free_mb: 1.0, total_mb: 1.0, all: vec![Usage { by, cpu: 1.0, mb: 1.0, private_mb: 1.0, io: 0 }] }
     }
 }
 static SYS: Mutex<Option<System>> = Mutex::new(None);
@@ -52,7 +76,7 @@ static SYS: Mutex<Option<System>> = Mutex::new(None);
 fn refresh(s: &mut System) {
     s.refresh_cpu_usage();
     s.refresh_memory();
-    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu().with_memory().with_exe(UpdateKind::OnlyIfNotSet));
+    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu().with_memory().with_disk_usage().with_exe(UpdateKind::OnlyIfNotSet));
 }
 fn with<T>(f: impl FnOnce(&System) -> T) -> Result<T, String> {
     let mut g = SYS.lock().unwrap_or_else(|e| e.into_inner());
@@ -118,16 +142,32 @@ fn brief(s: &System, pid: Pid) -> Option<Brief> {
 pub fn briefs() -> Result<HashMap<u32, Brief>, String> {
     with(|s| s.processes().keys().filter_map(|p| Some((p.as_u32(), brief(s, *p)?))).collect())
 }
+fn io(p: &sysinfo::Process) -> u64 {
+    let d = p.disk_usage();
+    d.total_read_bytes.saturating_add(d.total_written_bytes)
+}
+/// Where the running copies of a program are stored.
+pub fn files_of(app: &str) -> Result<Vec<String>, String> {
+    with(|s| {
+        let mut v: Vec<String> = s.processes().iter().filter(|(pid, _)| brief(s, **pid).is_some_and(|b| b.app == app)).filter_map(|(_, p)| Some(p.exe()?.to_string_lossy().into_owned())).collect();
+        v.sort();
+        v.dedup();
+        v
+    })
+}
 pub fn snapshot() -> Result<Snapshot, String> {
     let cores = cores();
     with(|s| Snapshot {
         cpu: s.global_cpu_usage(),
         mem: s.used_memory() as f64 / (s.total_memory() as f64).max(1.0) * 100.0,
+        cores: s.cpus().iter().map(|c| c.usage()).collect(),
+        free_mb: s.available_memory() as f64 / 1e6,
+        total_mb: s.total_memory() as f64 / 1e6,
         all: s
             .processes()
             .iter()
             .filter(|(pid, _)| pid.as_u32() != 0)
-            .filter_map(|(pid, p)| Some(Usage { by: brief(s, *pid)?, cpu: p.cpu_usage() / cores, mb: p.memory() as f64 / 1e6, private_mb: p.virtual_memory() as f64 / 1e6 }))
+            .filter_map(|(pid, p)| Some(Usage { by: brief(s, *pid)?, cpu: p.cpu_usage() / cores, mb: p.memory() as f64 / 1e6, private_mb: p.virtual_memory() as f64 / 1e6, io: io(p) }))
             .collect(),
     })
 }
@@ -137,27 +177,47 @@ pub struct Group {
     app: String,
     cpu: f32,
     mb: f64,
+    /// Bytes read and written each second, files and devices together.
+    io: f64,
     count: u32,
     lock: Option<&'static str>,
 }
 #[derive(Serialize)]
 pub struct Live {
     cpu: f32,
+    /// Use of each logical processor, in percent.
+    cores: Vec<f32>,
     free_mb: f64,
     total_mb: f64,
     apps: Vec<Group>,
-    /// How many smaller programs are summed up in the last block.
+    /// How many smaller programs are summed up in the last entry.
     others: usize,
 }
-/// The largest programs, any busy one, and the rest as a single block.
+/// The last live reading: when, and the bytes each process had moved by then.
+type Moved = (Instant, HashMap<(u32, u64), u64>);
+static MOVED: Mutex<Option<Moved>> = Mutex::new(None);
+/// Bytes each second since the last reading. A process seen for the first time has no rate yet.
+fn rates(now: HashMap<(u32, u64), u64>) -> HashMap<(u32, u64), f64> {
+    let mut g = MOVED.lock().unwrap_or_else(|e| e.into_inner());
+    let out = now
+        .iter()
+        .map(|(k, v)| (*k, g.as_ref().and_then(|(t, m)| Some(v.saturating_sub(*m.get(k)?) as f64 / t.elapsed().as_secs_f64().max(0.5))).unwrap_or(0.0)))
+        .collect();
+    *g = Some((Instant::now(), now));
+    out
+}
+
+/// The largest programs, any busy one, and the rest as a single entry.
 pub fn live(most: usize) -> Result<Live, String> {
     let s = snapshot()?;
-    let (free_mb, total_mb) = with(|s| (s.available_memory() as f64 / 1e6, s.total_memory() as f64 / 1e6))?;
+    let io = rates(s.all.iter().map(|p| ((p.by.pid, p.by.started), p.io)).collect());
     let mut m: HashMap<String, Group> = HashMap::new();
     for p in s.all {
-        let g = m.entry(p.by.app.clone()).or_insert(Group { app: p.by.app, cpu: 0.0, mb: 0.0, count: 0, lock: None });
+        let io = io[&(p.by.pid, p.by.started)];
+        let g = m.entry(p.by.app.clone()).or_insert(Group { app: p.by.app, cpu: 0.0, mb: 0.0, io: 0.0, count: 0, lock: None });
         g.cpu += p.cpu;
         g.mb += p.mb;
+        g.io += io;
         g.count += 1;
         g.lock = g.lock.or(p.by.lock);
     }
@@ -169,29 +229,132 @@ pub fn live(most: usize) -> Result<Live, String> {
     }
     let others = rest.len();
     if others > 0 {
-        apps.push(Group { app: "Other programs".into(), cpu: rest.iter().map(|g| g.cpu).sum(), mb: rest.iter().map(|g| g.mb).sum(), count: rest.iter().map(|g| g.count).sum(), lock: None });
+        apps.push(Group { app: "Other programs".into(), cpu: rest.iter().map(|g| g.cpu).sum(), mb: rest.iter().map(|g| g.mb).sum(), io: rest.iter().map(|g| g.io).sum(), count: rest.iter().map(|g| g.count).sum(), lock: None });
     }
-    Ok(Live { cpu: s.cpu, free_mb, total_mb, apps, others })
+    Ok(Live { cpu: s.cpu, cores: s.cores, free_mb: s.free_mb, total_mb: s.total_mb, apps, others })
 }
 fn cores() -> f32 {
     std::thread::available_parallelism().map_or(1, |n| n.get()) as f32
 }
 
+/// Threads and parent of every process.
+fn threads() -> HashMap<u32, (u32, u32)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    let mut m = HashMap::new();
+    // SAFETY: the handle is checked and closed once; the entry carries its own size, as the call asks.
+    unsafe {
+        let h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if h == INVALID_HANDLE_VALUE {
+            return m;
+        }
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(h, &mut e);
+        while more != 0 {
+            m.insert(e.th32ProcessID, (e.cntThreads, e.th32ParentProcessID));
+            more = Process32NextW(h, &mut e);
+        }
+        CloseHandle(h);
+    }
+    m
+}
+/// The description in a program's own file, read once for each path.
+fn title(path: &str) -> String {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+    static SEEN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    if !crate::win::on_this_pc(path) {
+        return String::new();
+    }
+    let mut g = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let seen = g.get_or_insert_with(HashMap::new);
+    if let Some(t) = seen.get(path) {
+        return t.clone();
+    }
+    let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    // SAFETY: the block is as large as Windows asked for; answers point into it and are copied before it is freed.
+    let t = unsafe {
+        let (p, n) = (w(path), GetFileVersionInfoSizeW(w(path).as_ptr(), std::ptr::null_mut()));
+        let mut b = vec![0u32; (n as usize).div_ceil(4)];
+        let (mut at, mut len) = (std::ptr::null_mut(), 0u32);
+        let read = n > 0 && GetFileVersionInfoW(p.as_ptr(), 0, n, b.as_mut_ptr().cast()) != 0;
+        if read && VerQueryValueW(b.as_ptr().cast(), w(r"\VarFileInfo\Translation").as_ptr(), &mut at, &mut len) != 0 && len >= 4 {
+            let l = at.cast::<u16>();
+            let key = w(&format!(r"\StringFileInfo\{:04x}{:04x}\FileDescription", l.read_unaligned(), l.add(1).read_unaligned()));
+            if VerQueryValueW(b.as_ptr().cast(), key.as_ptr(), &mut at, &mut len) != 0 && len > 1 {
+                String::from_utf16_lossy(std::slice::from_raw_parts(at.cast::<u16>(), len as usize - 1)).trim_matches(['\0', ' ']).to_string()
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        }
+    };
+    seen.insert(path.to_string(), t.clone());
+    t
+}
 pub fn list() -> Result<Vec<Item>, String> {
-    let cores = cores();
+    let (cores, threads, gpu) = (cores(), threads(), crate::counters::last_gpu());
     with(|s| {
+        let io = rates(s.processes().iter().map(|(pid, p)| ((pid.as_u32(), p.start_time()), io(p))).collect());
         let mut v: Vec<Item> = s
             .processes()
             .iter()
             .filter(|(pid, _)| pid.as_u32() != 0)
-            .map(|(pid, p)| {
-                let name = p.name().to_string_lossy().into_owned();
-                let app = name.strip_suffix(".exe").or(name.strip_suffix(".EXE")).unwrap_or(&name).to_string();
-                Item { pid: pid.as_u32(), started: p.start_time(), app, name, cpu: p.cpu_usage() / cores, mb: p.memory() as f64 / 1e6, lock: lock_of(s, *pid) }
+            .filter_map(|(pid, p)| {
+                let (b, id) = (brief(s, *pid)?, pid.as_u32());
+                let (threads, parent) = threads.get(&id).copied().unwrap_or_default();
+                Some(Item {
+                    pid: id,
+                    started: b.started,
+                    name: p.name().to_string_lossy().into_owned(),
+                    title: p.exe().map(|e| title(&e.to_string_lossy())).unwrap_or_default(),
+                    app: b.app,
+                    cpu: p.cpu_usage() / cores,
+                    gpu: gpu.get(&id).copied().unwrap_or(0.0),
+                    mb: p.memory() as f64 / 1e6,
+                    io: io[&(id, b.started)],
+                    threads,
+                    parent,
+                    lock: b.lock,
+                })
             })
             .collect();
         v.sort_by(|a, b| b.mb.total_cmp(&a.mb));
         v
+    })
+}
+fn handles(pid: u32) -> Option<u32> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{GetProcessHandleCount, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: the handle is checked and closed once.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut n = 0;
+        let ok = GetProcessHandleCount(h, &mut n) != 0;
+        CloseHandle(h);
+        ok.then_some(n)
+    }
+}
+/// The command line is read only for the process that was opened, because it can hold private details.
+pub fn detail(pid: u32, started: u64) -> Result<Detail, String> {
+    let threads = threads().get(&pid).copied().unwrap_or_default();
+    let id = Pid::from_u32(pid);
+    let mut g = SYS.lock().unwrap_or_else(|e| e.into_inner());
+    let s = g.as_mut().ok_or("Nothing has been read yet")?;
+    s.refresh_processes_specifics(ProcessesToUpdate::Some(&[id]), false, ProcessRefreshKind::nothing().with_cmd(UpdateKind::OnlyIfNotSet).with_memory().with_disk_usage());
+    let p = s.process(id).filter(|p| p.start_time() == started).ok_or("This process has already ended")?;
+    Ok(Detail {
+        path: p.exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default(),
+        command: p.cmd().iter().map(|c| c.to_string_lossy()).collect::<Vec<_>>().join(" "),
+        parent: s.process(Pid::from_u32(threads.1)).filter(|q| q.start_time() <= started).map(|q| format!("{} ({})", q.name().to_string_lossy(), threads.1)).unwrap_or_default(),
+        started,
+        threads: threads.0,
+        handles: handles(pid),
+        private_mb: p.virtual_memory() as f64 / 1e6,
+        io_total: io(p) as f64,
     })
 }
 pub fn names() -> Result<Vec<String>, String> {
@@ -256,7 +419,20 @@ mod tests {
         let l = live(3).unwrap();
         let total: u32 = l.apps.iter().map(|g| g.count).sum();
         assert!(l.others == 0 || l.apps.last().unwrap().app == "Other programs");
+        assert!(!l.cores.is_empty() && l.cores.iter().all(|c| (0.0..=100.5).contains(c)) && l.apps.iter().all(|g| g.io >= 0.0));
         assert!(total as usize >= l.apps.len() && l.total_mb >= l.free_mb && l.free_mb > 0.0);
+    }
+    #[test]
+    fn opens_the_details_of_one_process() {
+        let me = list().unwrap().into_iter().find(|p| p.pid == std::process::id()).unwrap();
+        assert!(me.threads > 0);
+        let d = detail(me.pid, me.started).unwrap();
+        assert!(d.path.to_lowercase().ends_with(".exe"), "{}", d.path);
+        // Wine answers none of these.
+        if crate::win::windir().join("explorer.exe").metadata().is_ok_and(|m| m.len() > 1_000_000) {
+            assert!(d.command.contains("engine") && d.handles.is_some() && d.private_mb > 0.0, "{} {:?} {}", d.command, d.handles, d.private_mb);
+        }
+        assert!(detail(me.pid, me.started + 9).is_err());
     }
     #[test]
     fn protects_by_kind() {

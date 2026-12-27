@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use engine::{drivers, history, junk, metrics, procs, startup, timeline, tweaks, who, win};
+use engine::{drivers, facts, history, icon, junk, metrics, procs, startup, timeline, tweaks, who, win};
 
 type Res<T> = Result<T, String>;
 
@@ -52,6 +52,14 @@ fn list_processes() -> Res<Vec<procs::Item>> {
     procs::list()
 }
 #[tauri::command(async)]
+fn process_detail(pid: u32, started: u64) -> Res<procs::Detail> {
+    procs::detail(pid, started)
+}
+#[tauri::command(async)]
+fn get_facts(what: String) -> Res<serde_json::Value> {
+    facts::get(&what)
+}
+#[tauri::command(async)]
 fn end_process(pid: u32, started: u64) -> Res<()> {
     may_change()?;
     procs::end(pid, started)
@@ -65,8 +73,8 @@ fn check_drivers() -> Res<serde_json::Value> {
     drivers::offered()
 }
 #[tauri::command(async)]
-fn open_updates() -> Res<()> {
-    win::open_optional_updates()
+fn open_page(page: String) -> Res<()> {
+    win::open(&page)
 }
 #[tauri::command(async)]
 fn list_history() -> Res<Vec<history::View>> {
@@ -80,6 +88,10 @@ fn undo_action(id: u64) -> Res<String> {
 #[tauri::command(async)]
 fn get_live() -> Res<procs::Live> {
     procs::live(22)
+}
+#[tauri::command(async)]
+fn get_icon(app: String) -> Res<tauri::ipc::Response> {
+    icon::of(&app).map(tauri::ipc::Response::new)
 }
 #[tauri::command(async)]
 fn get_timeline() -> Res<timeline::Timeline> {
@@ -114,8 +126,8 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_updates, list_history, undo_action,
-            is_read_only, get_live, get_timeline, list_ports, file_holders, pick_file
+            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, process_detail, list_history, undo_action,
+            is_read_only, get_live, get_icon, get_timeline, list_ports, file_holders, pick_file
         ])
         .run(tauri::generate_context!())
         .expect("could not start the window");
