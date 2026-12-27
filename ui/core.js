@@ -1,7 +1,7 @@
 // The shell around every page: commands, live strip, navigation, quick search, status line.
 // Each name is a Rust command in src-tauri/src/main.rs. In a plain browser sample.js answers instead.
 // A failed command shows an error, never sample numbers.
-const CMD={metrics:'get_metrics',tweaks:'list_tweaks',apply:'apply_tweaks',junk:'scan_junk',clean:'clean_junk',startup:'list_startup',setStartup:'set_startup',procs:'list_processes',detail:'process_detail',end:'end_process',drivers:'list_drivers',offered:'check_drivers',open:'open_page',facts:'get_facts',service:'run_service',history:'list_history',undo:'undo_action',locked:'is_read_only',live:'get_live',icon:'get_icon',timeline:'get_timeline',ports:'list_ports',holders:'file_holders',pick:'pick_file'};
+const CMD={metrics:'get_metrics',tweaks:'list_tweaks',apply:'apply_tweaks',junk:'scan_junk',clean:'clean_junk',startup:'list_startup',setStartup:'set_startup',procs:'list_processes',detail:'process_detail',end:'end_process',drivers:'list_drivers',offered:'check_drivers',open:'open_page',facts:'get_facts',service:'run_service',explorer:'restart_explorer',history:'list_history',undo:'undo_action',locked:'is_read_only',live:'get_live',icon:'get_icon',timeline:'get_timeline',ports:'list_ports',holders:'file_holders',pick:'pick_file'};
 const T=window.__TAURI__?.core;
 const call=async(k,a={})=>{if(!T)return structuredClone(window.SAMPLE[k](a));return T.invoke(CMD[k],a)};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],view=$('#view'),dlg=$('#dlg');
@@ -9,7 +9,7 @@ const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 /* sizes follow Windows: 1 KB is 1024 bytes */
 const gb=mb=>mb>=1000?(mb/1024).toFixed(1)+' GB':mb>=10||!mb?Math.round(mb)+' MB':(+mb).toFixed(1)+' MB';
 const bytes=b=>{let i=0;while(b>=1000&&i<4){b/=1024;i++}return (i<2||b>=100?Math.round(b):b.toFixed(1))+' '+['B','KB','MB','GB','TB'][i]};
-const rate=b=>bytes(+b||0)+'/s',pc=(v,d=0)=>(+v).toFixed(d)+'%';
+const rate=b=>bytes(+b||0)+'/s',bits=b=>{b=(+b||0)*8;return b>=1e9?(b/1e9).toFixed(2)+' Gbps':b>=1e5?(b/1e6).toFixed(b>=1e8?0:1)+' Mbps':Math.round(b/1e3)+' Kbps'},pc=(v,d=0)=>(+v).toFixed(d)+'%';
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const lasted=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d} d ${h} h`:h?`${h} h ${m} min`:`${m} min`};
 let tt;const toast=(m,ms=3500)=>{$('#toast').textContent=m;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',ms)};
@@ -34,10 +34,12 @@ const PART={
  cpu:{n:'Processor',big:m=>[Math.round(m.cpu),'%'],sub:m=>m.cores.length+' logical processors',of:[m=>m.cpu],max:100},
  mem:{n:'Memory',big:m=>[m.memUsed.toFixed(1),'GB'],sub:m=>`${Math.round(m.mem)}% of ${m.memTotal} GB`,of:[m=>m.mem],max:100},
  disk:{n:'Disks',big:m=>rate(m.read+m.write).split(' '),sub:m=>`Read ${rate(m.read)}, write ${rate(m.write)}`,of:[m=>m.read+m.write,m=>m.write],least:1e6},
- net:{n:'Network',big:m=>rate(m.down+m.up).split(' '),sub:m=>`In ${rate(m.down)}, out ${rate(m.up)}`,of:[m=>m.down+m.up,m=>m.up],least:1e5},
+ net:{n:'Network',big:m=>bits(Math.max(m.down,m.up)).split(' '),sub:m=>`In ${bits(m.down)}, out ${bits(m.up)}`,of:[m=>m.down,m=>m.up],least:1.25e5},
  gpu:{n:'Graphics',big:m=>m.gpu==null?['–','']:[Math.round(m.gpu),'%'],sub:m=>m.gpu==null?'Not reported by Windows':'Busiest engine',of:[m=>m.gpu??0],max:100}};
+/* the highest reading in view, so a chart without a fixed scale can be read */
+const peak=(k,f)=>{const m=i=>Math.max(0,...hist.map(PART[k].of[i]));return k==='net'?`Highest shown: in ${f(m(0))}, out ${f(m(1))}. Solid is receiving, dashed is sending.`:`Highest shown: ${f(m(0))}, writing ${f(m(1))}. Solid is both directions, dashed is writing.`};
 /* one chart shape for the whole app: newest reading at the right edge */
-const chart=(fs,c,max,least,w=300,h=60,src=hist)=>{const top=max||Math.max(least||1,...src.map(fs[0]))*1.1;return fs.map((f,i)=>{const p=src.map((m,j)=>`${((N-src.length+j)/(N-1)*w).toFixed(1)},${(h-1-Math.min(1,Math.max(0,f(m))/top)*(h-4)).toFixed(1)}`);return p.length<2?'':i?`<polyline points="${p.join(' ')}" fill="none" stroke="${c}" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`:`<polygon points="${p[0].split(',')[0]},${h} ${p.join(' ')} ${w},${h}" fill="${c}" fill-opacity=".14"/><polyline points="${p.join(' ')}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`}).join('')};
+const chart=(fs,c,max,least,w=300,h=60,src=hist)=>{const top=max||Math.max(least||1,...src.flatMap(m=>fs.map(f=>f(m))))*1.1;return fs.map((f,i)=>{const p=src.map((m,j)=>`${((N-src.length+j)/(N-1)*w).toFixed(1)},${(h-1-Math.min(1,Math.max(0,f(m))/top)*(h-4)).toFixed(1)}`);return p.length<2?'':i?`<polyline points="${p.join(' ')}" fill="none" stroke="${c}" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`:`<polygon points="${p[0].split(',')[0]},${h} ${p.join(' ')} ${w},${h}" fill="${c}" fill-opacity=".14"/><polyline points="${p.join(' ')}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`}).join('')};
 $('#strip').innerHTML=Object.keys(PART).map(k=>`<button data-v="performance" id="s-${k}"><span class="l"><i style="background:${C[k]}"></i>${PART[k].n}</span><strong></strong><small></small><svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"></svg></button>`).join('');
 const big=(k,m)=>{const [a,b]=PART[k].big(m);return `${e(a)}<em>${e(b)}</em>`};
 const strip=()=>{for(const k in PART){const b=$('#s-'+k),p=PART[k];b.querySelector('strong').innerHTML=big(k,M);b.querySelector('small').textContent=p.sub(M);b.querySelector('svg').innerHTML=chart(p.of,C[k],p.max,p.least)}

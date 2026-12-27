@@ -413,6 +413,53 @@ pub fn end(pid: u32, started: u64) -> Result<(), String> {
     crate::history::add(format!("Ended {name}"), vec![]).map(|_| ())
 }
 
+/// The process that draws the taskbar and the desktop.
+fn shell() -> Option<u32> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    let mut pid = 0;
+    // SAFETY: a window that is gone by now only leaves the number at zero.
+    unsafe {
+        let w = GetShellWindow();
+        if w.is_null() {
+            return None;
+        }
+        GetWindowThreadProcessId(w, &mut pid);
+    }
+    (pid != 0).then_some(pid)
+}
+/// Windows' own Explorer, started by the person who uses this app.
+fn is_explorer(exe: Option<&Path>, session: Option<u32>, mine: Option<u32>, windir: &Path) -> bool {
+    mine.is_some() && session == mine && exe.is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case(&windir.join("explorer.exe").to_string_lossy()))
+}
+/// Closes Explorer and waits until the taskbar is back. Windows brings it back by itself; if not, it is started here.
+pub fn restart_explorer() -> Result<(), String> {
+    let old = shell().ok_or("The taskbar is not running")?;
+    let windir = crate::win::windir();
+    let all: Vec<(u32, u64)> = with(|s| {
+        let mine = s.process(Pid::from_u32(std::process::id())).and_then(|p| p.session_id()).map(|x| x.as_u32());
+        s.processes().iter().filter(|(_, p)| is_explorer(p.exe(), p.session_id().map(|x| x.as_u32()), mine, &windir)).map(|(id, p)| (id.as_u32(), p.start_time())).collect()
+    })?;
+    let first = all.iter().find(|p| p.0 == old).ok_or("The taskbar belongs to another program")?;
+    terminate(first.0, first.1)?;
+    for p in all.iter().filter(|p| p.0 != old) {
+        // Folder windows can live in a process of their own; one that is already gone is fine.
+        let _ = terminate(p.0, p.1);
+    }
+    let back = |tries: u32| {
+        (0..tries).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            shell().is_some_and(|p| p != old)
+        })
+    };
+    if !back(24) && !crate::win::is_admin() {
+        std::process::Command::new(windir.join("explorer.exe")).spawn().map_err(|e| format!("Explorer could not be started again: {e}"))?;
+    }
+    if shell().is_none_or(|p| p == old) && !back(40) {
+        return Err("The taskbar has not come back yet. Press Ctrl+Shift+Esc, choose Run new task and enter explorer".into());
+    }
+    crate::history::add("Restarted Windows Explorer".into(), vec![]).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -435,6 +482,14 @@ mod tests {
             assert!(d.command.contains("engine") && d.handles.is_some() && d.private_mb > 0.0, "{} {:?} {}", d.command, d.handles, d.private_mb);
         }
         assert!(detail(me.pid, me.started + 9).is_err());
+    }
+    #[test]
+    fn only_the_real_explorer_of_this_person_is_restarted() {
+        let w = Path::new(r"C:\Windows");
+        let x = |e: &str, s, m| is_explorer(Some(Path::new(e)), s, m, w);
+        assert!(x(r"C:\WINDOWS\Explorer.EXE", Some(1), Some(1)));
+        assert!(!x(r"C:\Users\a\explorer.exe", Some(1), Some(1)) && !x(r"C:\Windows\explorer.exe", Some(2), Some(1)));
+        assert!(!x(r"C:\Windows\explorer.exe", None, None) && !is_explorer(None, Some(1), Some(1), w));
     }
     #[test]
     fn protects_by_kind() {

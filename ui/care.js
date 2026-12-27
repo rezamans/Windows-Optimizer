@@ -61,6 +61,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button,[data-p
  else if(D.pid){if(D.of){F.open.has(D.of)?F.open.delete(D.of):F.open.add(D.of);drawProcs()}else inspect(+D.pid)}
  else act(async()=>{
   if(D.w)await call('open',{page:D.w});
+  if(D.rx){if(!await ask('Restart Windows Explorer?','<p class="dim">The taskbar and desktop disappear for a few seconds and open folder windows close. Wait for any file copy to finish first. Your programs stay open.</p>','Restart'))return;toast('Restarting Explorer…',9000);await call('explorer');toast('Windows Explorer restarted');if(cur==='processes')await loadProcs(true)}
   if(D.sv){const s=facts.services.find(x=>x.name===D.sv),go=s.offer==='start'?'Start':'Restart';if(doing||!await ask(go+' '+s.title+'?',`<p class="dim">${go==='Restart'?'Programs that use it may pause or lose their connection. Services that depend on it restart too. ':''}Windows asks for permission next. This app itself keeps no administrator rights.</p>`,go))return;
    doing=s.name;if(cur==='services')drawList();try{await call('service',{name:s.name,step:s.offer});toast(s.title+(go==='Start'?' started':' restarted'))}finally{doing='';try{facts.services=await call('facts',{what:'services'})}catch{/* the old list stays */}if(cur==='services')drawList()}}
   if(D.fresh){delete facts[D.fresh];await show(D.fresh)}

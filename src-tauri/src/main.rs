@@ -56,6 +56,11 @@ fn process_detail(pid: u32, started: u64) -> Res<procs::Detail> {
     procs::detail(pid, started)
 }
 #[tauri::command(async)]
+fn restart_explorer() -> Res<()> {
+    may_change()?;
+    procs::restart_explorer()
+}
+#[tauri::command(async)]
 fn run_service(name: String, step: String) -> Res<()> {
     may_change()?;
     services::run(&name, &step)
@@ -131,7 +136,7 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, run_service, process_detail, list_history, undo_action,
+            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, restart_explorer, run_service, process_detail, list_history, undo_action,
             is_read_only, get_live, get_icon, get_timeline, list_ports, file_holders, pick_file
         ])
         .run(tauri::generate_context!())

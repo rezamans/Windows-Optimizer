@@ -5,7 +5,7 @@ A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tau
 **See this PC**
 - **Overview** and a live strip on every page: processor, memory, disks, network and graphics
 - **Live map**: every program is a planet around the processor. Size is memory; closer, warmer and quicker is more processor use
-- **Processes**: grouped by app, with icons, sorting, filters and a detail panel. Windows, services, security and VPN processes are protected
+- **Processes**: grouped by app, with icons, sorting, filters and a detail panel. Windows, services, security and VPN processes are protected; Windows Explorer can be restarted
 - **Performance, Cores, Disks, Network**: live charts, disk health, adapters and addresses
 - **Specifications**: what the PC is made of, without serial numbers
 - **Slow moments**: go back over the last hour and see what was busy, plus programs whose memory keeps growing. Kept in memory only
