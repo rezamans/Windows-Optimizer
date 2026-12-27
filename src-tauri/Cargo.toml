@@ -1,6 +1,6 @@
 [package]
 name = "windows-optimizer"
-version = "0.10.0"
+version = "0.11.0"
 description = "Honest system health and maintenance for Windows 11"
 edition = "2021"
 publish = false

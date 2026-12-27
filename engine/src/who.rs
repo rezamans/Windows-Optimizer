@@ -179,9 +179,14 @@ pub fn holders(path: &str) -> Result<Vec<Holder>, String> {
 }
 
 /// The standard Windows "open file" window. None when it is closed without a choice.
-pub fn pick() -> Option<String> {
+/// `kinds` is a list of names and patterns, each ending in a zero, with one more zero at the end; empty shows all files.
+pub fn pick(kinds: &str) -> Option<String> {
     use windows_sys::Win32::UI::Controls::Dialogs::*;
     let mut buf = vec![0u16; 32_768];
+    let kinds: Vec<u16> = kinds.encode_utf16().collect();
+    if !kinds.is_empty() && !kinds.ends_with(&[0, 0]) {
+        return None;
+    }
     // SAFETY: the struct is zeroed as the call expects, and the buffer outlives it with its true length.
     unsafe {
         let mut o: OPENFILENAMEW = std::mem::zeroed();
@@ -189,6 +194,9 @@ pub fn pick() -> Option<String> {
         o.hwndOwner = windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow();
         o.lpstrFile = buf.as_mut_ptr();
         o.nMaxFile = buf.len() as u32;
+        if !kinds.is_empty() {
+            o.lpstrFilter = kinds.as_ptr();
+        }
         o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_DONTADDTORECENT | OFN_NODEREFERENCELINKS;
         if GetOpenFileNameW(&mut o) == 0 {
             return None;

@@ -3,7 +3,7 @@ use serde_json::json;
 use engine::*;
 fn main() {
     let r = |x: Result<serde_json::Value, String>| x.unwrap_or_else(|e| json!({ "error": e }));
-    let facts: serde_json::Map<String, serde_json::Value> = ["hardware", "disks", "network", "users", "profiles", "services", "events", "apps"].into_iter().map(|w| (w.to_string(), r(facts::get(w)))).collect();
+    let facts: serde_json::Map<String, serde_json::Value> = ["hardware", "disks", "network", "users", "profiles", "services", "events", "apps", "health", "tasks", "windows"].into_iter().map(|w| (w.to_string(), r(facts::get(w)))).collect();
     println!("{}", json!({
         "build": win::build_number(),
         "get_metrics": r(metrics::read().map(|m| json!(m))),

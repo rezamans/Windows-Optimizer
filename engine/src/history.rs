@@ -38,6 +38,9 @@ fn file() -> Result<PathBuf, String> {
     let base = PathBuf::from(base);
     settle(&base.join("com.windowsoptimizer.desktop").join("history.json"), &base.join("Windows Optimizer History"))
 }
+pub fn folder() -> Result<PathBuf, String> {
+    file()?.parent().map(Path::to_path_buf).ok_or("No folder for the history".into())
+}
 /// The old values live outside the app's own folder, because the uninstaller can clear that one and undo would be lost.
 /// A history from an earlier version is copied over once.
 fn settle(old: &Path, dir: &Path) -> Result<PathBuf, String> {

@@ -99,7 +99,7 @@ fn with<T>(f: impl FnOnce(&System) -> T) -> Result<T, String> {
 
 const CRITICAL: &[&str] = &["system", "registry", "memory compression", "secure system", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe", "dwm.exe", "explorer.exe", "fontdrvhost.exe", "sihost.exe"];
 const SECURITY: &[&str] = &["defender", "antivirus", "anti-virus", "endpoint", "security", "firewall"];
-const VPN: &[&str] = &["vpn", "wireguard", "tailscale", "zerotier"];
+pub const VPN: &[&str] = &["vpn", "wireguard", "tailscale", "zerotier"];
 
 /// When in doubt the answer is "protected".
 fn lock(name: &str, exe: Option<&Path>, session: Option<u32>, windir: &Path) -> Option<&'static str> {

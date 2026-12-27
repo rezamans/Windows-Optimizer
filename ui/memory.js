@@ -21,5 +21,5 @@ const freeNow=async()=>{mem.busy=true;drawMemory();try{mem.own=await call('free'
 ON.memory=drawMemory;
 setInterval(()=>{if(!document.hidden)loadMemory().catch(()=>{})},4000);
 /* once a minute, also in the background: watches for growth, and frees memory if that was switched on */
-const guard=async()=>{try{const s=await call('memory');mem.high=s.free_mb/s.total_mb<=.1?mem.high+1:0;if(mem.high>=2&&autoOn()&&!ro&&Date.now()-mem.at>=9e5){mem.at=Date.now();mem.last=await call('free',{auto:true});mem.high=0}}catch{/* the page shows errors itself */}};
+const guard=async()=>{if(held.length&&!ro)call('followHeld').catch(()=>{});try{const s=await call('memory');mem.high=s.free_mb/s.total_mb<=.1?mem.high+1:0;if(mem.high>=2&&autoOn()&&!ro&&Date.now()-mem.at>=9e5){mem.at=Date.now();mem.last=await call('free',{auto:true});mem.high=0}}catch{/* the page shows errors itself */}};
 setInterval(guard,60000);

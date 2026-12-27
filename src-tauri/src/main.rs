@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use engine::{backup, drivers, facts, history, icon, junk, memory, metrics, procs, repair, search, security, services, sizes, startup, tweaks, users, who, win};
+use engine::{backup, control, drivers, facts, history, icon, junk, memory, metrics, procs, repair, search, security, services, sizes, startup, tasks, tweaks, users, who, win};
 
 type Res<T> = Result<T, String>;
 
@@ -161,12 +161,12 @@ fn run_defender(step: String) -> Res<()> {
     security::defender(&step)
 }
 #[tauri::command(async)]
-fn check_windows(fix: bool) -> Res<repair::Health> {
+fn check_windows(fix: bool, iso: String) -> Res<repair::Health> {
     may_change()?;
-    repair::windows_files(fix)
+    repair::windows_files(fix, &iso)
 }
 #[tauri::command(async)]
-fn make_restore_point(enable: bool) -> Res<bool> {
+fn make_restore_point(enable: bool) -> Res<&'static str> {
     may_change()?;
     repair::restore_point(enable)
 }
@@ -174,6 +174,29 @@ fn make_restore_point(enable: bool) -> Res<bool> {
 fn turn_on_search() -> Res<()> {
     may_change()?;
     search::turn_on()
+}
+#[tauri::command(async)]
+fn held_apps() -> Res<Vec<control::Group>> {
+    control::list()
+}
+#[tauri::command(async)]
+fn hold_app(app: String, mode: String) -> Res<usize> {
+    may_change()?;
+    control::set(&app, &mode)
+}
+#[tauri::command(async)]
+fn follow_held() -> Res<()> {
+    may_change()?;
+    control::follow()
+}
+#[tauri::command(async)]
+fn switch_task(path: String, on: bool) -> Res<()> {
+    may_change()?;
+    tasks::set(&path, on)
+}
+#[tauri::command(async)]
+fn pick_iso() -> Option<String> {
+    who::pick("Windows ISO (*.iso)\0*.iso\0\0")
 }
 #[tauri::command(async)]
 fn restart_explorer() -> Res<()> {
@@ -233,7 +256,7 @@ fn file_holders(path: String) -> Res<Vec<who::Holder>> {
 }
 #[tauri::command(async)]
 fn pick_file() -> Option<String> {
-    who::pick()
+    who::pick("")
 }
 
 fn main() {
@@ -241,6 +264,8 @@ fn main() {
         win::message("Windows Optimizer needs Windows 11.");
         return;
     }
+    // Left over only if the app or the PC stopped without warning.
+    control::end_pauses();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             use tauri::Manager;
@@ -251,9 +276,14 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, reset_tweak, get_version, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, get_memory, free_memory, close_app, turn_off_encryption, find_recovery_key, run_defender, check_windows, make_restore_point, turn_on_search, restart_explorer, run_service, process_detail, list_history, undo_action,
+            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, get_memory, free_memory, close_app, turn_off_encryption, find_recovery_key, run_defender, check_windows, make_restore_point, turn_on_search, held_apps, hold_app, follow_held, switch_task, pick_iso, restart_explorer, run_service, process_detail, list_history, undo_action,
             is_read_only, get_live, get_icon, list_ports, file_holders, pick_file
         ])
-        .run(tauri::generate_context!())
-        .expect("could not start the window");
+        .build(tauri::generate_context!())
+        .expect("could not start the window")
+        .run(|_, e| {
+            if let tauri::RunEvent::Exit = e {
+                control::end_pauses();
+            }
+        });
 }

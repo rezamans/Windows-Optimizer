@@ -2,6 +2,24 @@
 
 Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
 
+## 0.11.0 (being tested, not released yet)
+
+**New**
+- **Slow down an app** without closing it, on the Processes page: save power, or pause it completely. Before, the only choice was to end it. Whatever is paused continues when Windows Optimizer closes
+- **Disk health**: how worn a disk is, its temperature, its hours and its errors, with a warning on the Overview before it fails
+- **Scheduled tasks** page: what opens by itself at a set time, when it last ran and whether that failed, with a switch for each. Tasks of Windows itself, security and VPN programs cannot be switched
+- **Repair from a Windows ISO** when the internet is slow. The page says which ISO fits this PC, and the app refuses one that does not
+
+**Better**
+- Every step with administrator rights now runs in a window you can see. In 0.10.0 most of them ran out of sight
+- Making a restore point no longer changes a Windows setting for a moment. Windows makes at most one a day, and the app now says so when there already is one
+
+**Fixed**
+- In 0.10.0, if the app was stopped while it made a restore point, the daily limit of Windows for restore points could stay switched off
+
+**Known problem in 0.10.0**
+- Microsoft Defender can stop 0.10.0 as `Trojan:Win32/Bearfoos.B!ml` when it makes a restore point or installs drivers. The file was the one we built from this source, and we believe the detection is wrong. We do not know yet whether 0.11.0 is free of it
+
 ## 0.10.0 - 2026-12-27
 
 Everything new since 0.8.1. Version 0.9.0 was a test version and is part of this one.

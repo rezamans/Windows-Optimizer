@@ -39,18 +39,19 @@ pub fn elevated(step: &str) -> Result<u32, String> {
 }
 /// The same, for steps that take longer.
 pub fn elevated_for(step: &str, seconds: u32) -> Result<u32, String> {
-    ask_windows(step, false, seconds)
+    ask_windows(step, "This makes the one change you just chose, and closes by itself.", seconds)
 }
-/// The same, in a window that shows the progress and that the person can close.
+/// The same, for steps that show their own progress and can be stopped by closing the window.
 pub fn elevated_shown(step: &str, seconds: u32) -> Result<u32, String> {
-    ask_windows(step, true, seconds)
+    ask_windows(step, "Close this window to stop.", seconds)
 }
-fn ask_windows(step: &str, visible: bool, seconds: u32) -> Result<u32, String> {
+/// Always in a window: nothing with administrator rights happens out of sight. `about` is fixed text.
+fn ask_windows(step: &str, about: &'static str, seconds: u32) -> Result<u32, String> {
     if step.contains(['"', '\n', '\r']) || step.len() > 6000 {
         return Err("This step cannot be passed on safely".into());
     }
-    let args = format!("-NoProfile -NonInteractive -Command \"$env:PSModulePath=$PSHOME+'\\Modules';try{{{step};exit 0}}catch{{$e=$_.Exception;while($e.InnerException){{$e=$e.InnerException}};if($e.NativeErrorCode){{exit $e.NativeErrorCode}};exit 1}}\"");
-    launch(&windir().join(r"System32\WindowsPowerShell\v1.0\powershell.exe"), &args, true, visible, seconds)?.ok_or("Windows did not report what happened".into())
+    let args = format!("-NoProfile -NonInteractive -Command \"$env:PSModulePath=$PSHOME+'\\Modules';$Host.UI.RawUI.WindowTitle='Windows Optimizer';Write-Host 'Windows Optimizer. {about}';try{{{step};exit 0}}catch{{$e=$_.Exception;while($e.InnerException){{$e=$e.InnerException}};if($e.NativeErrorCode){{exit $e.NativeErrorCode}};exit 1}}\"");
+    launch(&windir().join(r"System32\WindowsPowerShell\v1.0\powershell.exe"), &args, true, seconds)?.ok_or("Windows did not report what happened".into())
 }
 /// Opens one of Windows' own console programs with administrator rights, where the person types.
 /// Used for passwords, so that this app never sees one.
@@ -59,31 +60,31 @@ pub fn elevated_console(program: &str, args: &str) -> Result<u32, String> {
 }
 /// Opens a program the way a double click does, and does not wait for it.
 pub fn open_program(file: &std::path::Path, args: &str) -> Result<(), String> {
-    launch(file, args, false, true, 0).map(|_| ())
+    launch(file, args, false, 0).map(|_| ())
 }
 /// Runs one of Windows' own console programs in a window the person can watch and close.
 pub fn console(program: &str, args: &str, admin: bool, seconds: u32) -> Result<u32, String> {
-    launch(&windir().join("System32").join(program), args, admin, true, seconds)?.ok_or("Windows did not report what happened".into())
+    launch(&windir().join("System32").join(program), args, admin, seconds)?.ok_or("Windows did not report what happened".into())
 }
 /// None means the program was opened and nothing was waited for.
-fn launch(file: &std::path::Path, args: &str, admin: bool, visible: bool, seconds: u32) -> Result<Option<u32>, String> {
+fn launch(file: &std::path::Path, args: &str, admin: bool, seconds: u32) -> Result<Option<u32>, String> {
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
-    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NO_CONSOLE, SHELLEXECUTEINFOW};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE, SW_SHOWNORMAL};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_SHOWNORMAL};
     let (verb, dir) = (wide(if admin { "runas" } else { "open" }), file.parent().unwrap_or(file).to_path_buf());
     let (file, args, dir) = (wide(&file.to_string_lossy()), wide(args), wide(&dir.to_string_lossy()));
     // SAFETY: every string ends in zero and outlives the call; the process handle is checked and closed once.
     unsafe {
         let mut i: SHELLEXECUTEINFOW = std::mem::zeroed();
         i.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
-        i.fMask = SEE_MASK_NOCLOSEPROCESS | if visible { 0 } else { SEE_MASK_NO_CONSOLE };
+        i.fMask = SEE_MASK_NOCLOSEPROCESS;
         i.hwnd = GetForegroundWindow();
         i.lpVerb = verb.as_ptr();
         i.lpFile = file.as_ptr();
         i.lpParameters = args.as_ptr();
         i.lpDirectory = dir.as_ptr();
-        i.nShow = if visible { SW_SHOWNORMAL } else { SW_HIDE };
+        i.nShow = SW_SHOWNORMAL;
         if ShellExecuteExW(&mut i) == 0 {
             return Err(if GetLastError() == ERROR_CANCELLED { "Nothing was changed, because permission was not given".into() } else { "Windows could not open this".into() });
         }
@@ -199,6 +200,8 @@ pub fn open(page: &str) -> Result<(), String> {
         "apps" => "ms-settings:appsfeatures".into(),
         "storage" => "ms-settings:storagesense".into(),
         "network" => "ms-settings:network-status".into(),
+        "tasks" => return open_program(&windir().join(r"System32\mmc.exe"), "taskschd.msc"),
+        "iso" => "https://www.microsoft.com/software-download/windows11".into(),
         "defender" => "windowsdefender:".into(),
         "search" => "ms-settings:cortana-windowssearch".into(),
         "index" => return open_program(&windir().join(r"System32\control.exe"), "srchadmin.dll"),

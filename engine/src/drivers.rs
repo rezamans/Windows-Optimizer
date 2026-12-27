@@ -15,7 +15,7 @@ fn is_id(s: &str) -> bool {
 }
 fn install_command(ids: &[String]) -> String {
     let want = ids.iter().map(|i| format!("'{i}'")).collect::<Vec<_>>().join(",");
-    format!("$s=New-Object -ComObject Microsoft.Update.Session;$r=$s.CreateUpdateSearcher().Search('IsInstalled=0 and Type=''Driver'' and IsHidden=0');$u=New-Object -ComObject Microsoft.Update.UpdateColl;$w=@({want});foreach($x in $r.Updates){{if($w -contains $x.Identity.UpdateID){{if(-not $x.EulaAccepted){{$x.AcceptEula()}};[void]$u.Add($x)}}}};if($u.Count -ne $w.Count){{exit 70}};$d=$s.CreateUpdateDownloader();$d.Updates=$u;if($d.Download().ResultCode -ne 2){{exit 71}};$i=$s.CreateUpdateInstaller();$i.Updates=$u;$q=$i.Install();if($q.ResultCode -ne 2){{exit 72}};if($q.RebootRequired){{exit 3010}}")
+    format!("$s=New-Object -ComObject Microsoft.Update.Session;$r=$s.CreateUpdateSearcher().Search('IsInstalled=0 and Type=''Driver'' and IsHidden=0');$u=New-Object -ComObject Microsoft.Update.UpdateColl;$w=@({want});foreach($x in $r.Updates){{if($w -contains $x.Identity.UpdateID){{if(-not $x.EulaAccepted){{$x.AcceptEula()}};[void]$u.Add($x)}}}};if($u.Count -ne $w.Count){{exit 70}};Write-Host 'Downloading from Windows Update';$d=$s.CreateUpdateDownloader();$d.Updates=$u;if($d.Download().ResultCode -ne 2){{exit 71}};Write-Host 'Installing';$i=$s.CreateUpdateInstaller();$i.Updates=$u;$q=$i.Install();if($q.ResultCode -ne 2){{exit 72}};if($q.RebootRequired){{exit 3010}}")
 }
 /// Downloads and installs the chosen drivers. True when the PC has to restart to finish.
 pub fn install(ids: &[String]) -> Result<bool, String> {
