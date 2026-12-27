@@ -2,6 +2,22 @@
 
 A small, honest maintenance app for Windows 11 (64-bit). Built with Rust and Tauri 2.
 
+It grows from real needs: we use it, notice what is missing, and the next version adds it.
+
+## What is new
+
+**0.10.0 is being tested and comes next.** Compared with 0.8.1, it adds:
+
+- **Security**: antivirus, firewall and BitLocker at a glance, with a quick Defender scan
+- **Repair**: check and repair Windows files with DISM and SFC, and make restore points
+- **Memory**: see what fills the memory and get it back
+- **Search index**: see whether Windows Search is on, and turn it on
+- A folder scan that no longer slows the PC down
+
+[What changed in each version](CHANGELOG.md)
+
+## What it does
+
 **See this PC**
 - **Overview** and a live strip on every page: processor, memory, disks, network and graphics
 - **Live map**: every program is a planet around the processor. Size is memory; closer, warmer and quicker is more processor use

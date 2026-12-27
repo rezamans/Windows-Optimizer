@@ -1,0 +1,90 @@
+# What changed in each version
+
+Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
+
+## 0.10.0 (being tested, not released yet)
+
+Together with 0.9.0, this is everything new since 0.8.1.
+
+**New**
+- **Security** page: antivirus, firewall, BitLocker, Secure Boot and TPM at a glance. Before, the app showed nothing about security
+- Run a quick Defender scan and update its virus definitions
+- See whether a BitLocker recovery key exists, and turn BitLocker off. The app cannot turn it on
+- **Repair** page: check and repair Windows files with DISM and SFC
+- **Restore points**: make one yourself, or let the app make one before it installs drivers, applies settings or opens an uninstaller
+- **Search index** page: see whether Windows Search runs and knows your folders, and turn it on
+
+**Better**
+- **Folder sizes** scans in the background with low priority, so the PC stays quick meanwhile
+- **Overview** points out security problems and a search index that is off
+
+## 0.9.0 (included in 0.10.0)
+
+**New**
+- **Memory** page: which apps fill the memory, which ones keep growing, and what closing them gives back. Before, the app only showed that memory was full
+- Close an app the way its own X button does, so it can still offer to save your work
+- Free what idle apps hold without closing them, once or by itself when memory is almost full. The automatic part is off until you switch it on
+
+**Fixed**
+- In read-only mode, the switches of Startup apps and Cleanup looked usable although they were locked
+- Profiles of deleted accounts could be shown as "In use"
+- The guide to read-only mode now also says how to unlock the app
+
+## 0.8.1 - 2026-12-26
+
+**New**
+- **About** page
+
+## 0.8.0
+
+**New**
+- **Folder sizes** page: what fills a drive or a folder, as a map and a list, with the largest files
+
+## 0.7.0
+
+**New**
+- Uninstall an app from **Installed apps**, or open Programs and Features
+- **Users**: add, turn off, turn on or delete an account, and set a new password. Before, this was only a list
+- Back up a profile to a folder you choose, or remove it
+- **Drivers**: find devices without a working driver and install drivers from Windows Update
+
+**Removed**
+- The Slow moments page
+
+## 0.6.0 and 0.6.1
+
+**New**
+- End all processes of an app at once
+- Return a setting on the **Optimize** page to the Windows default
+- Switch off startup apps that open for all users
+
+**Better**
+- **Optimize** says what is applied and what is left
+
+## 0.5.0 and 0.5.1
+
+**New**
+- Start and restart services. Windows asks for permission each time, and the app itself keeps no such rights
+- Restart Windows Explorer
+
+**Better**
+- Network speed in Mbps, with the highest reading
+
+## 0.4.0 to 0.4.2
+
+**New**
+- A new design, a new **Live map**, and pages for hardware, disks, network, services, apps, users and events
+
+**Fixed**
+- Sizes use the same unit as Windows everywhere
+- The history that undo needs survives a reinstall
+
+## 0.3.0
+
+**New**
+- **Live map**, a lookup for a file or port in use, and a read-only mode for companies
+
+## 0.2.1 - 2026-12-25
+
+**New**
+- The oldest version still published: live readings, reversible settings, cleanup, startup apps, drivers and processes
