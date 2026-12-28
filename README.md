@@ -6,7 +6,7 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
-**0.12.0, being tested.** Compared with 0.11.0, it adds:
+**0.12.0.** Compared with 0.11.0, it adds:
 
 - **A notice when a new version is out**, on the Overview and the About page
 - **Disks and the Windows version** on the Specifications page

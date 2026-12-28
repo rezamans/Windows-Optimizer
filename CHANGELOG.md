@@ -2,7 +2,7 @@
 
 Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
 
-## 0.12.0 (being tested, not released yet)
+## 0.12.0 - 2026-12-27
 
 **New**
 - **A notice when a new version is out**, on the Overview and the About page. The app asks GitHub once a day and opens the download page when you press the button. It never downloads or installs anything by itself, and the check can be switched off on the About page
