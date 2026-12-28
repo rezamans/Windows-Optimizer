@@ -8,12 +8,13 @@ use winreg::{enums::*, RegKey, HKEY};
 const HARDWARE: &str = r"function G($c){@(Get-CimInstance $c -ErrorAction SilentlyContinue)}
 $p=@();function A($g,$n,$v){if($v -ne $null -and ([string]$v).Trim()){$script:p+=[pscustomobject]@{group=$g;name=$n;value=([string]$v).Trim()}}}
 $s=G Win32_ComputerSystem|select -First 1;A 'System' 'Maker' $s.Manufacturer;A 'System' 'Model' $s.Model
-$o=G Win32_OperatingSystem|select -First 1;A 'System' 'Windows' ($o.Caption+', build '+$o.BuildNumber);if($o.LastBootUpTime){A 'System' 'Started' $o.LastBootUpTime.ToString('yyyy-MM-dd HH:mm')}
+$o=G Win32_OperatingSystem|select -First 1;A 'System' 'Windows' ((@($o.Caption,(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').DisplayVersion)|Where-Object{$_}) -join ', '+', build '+$o.BuildNumber);if($o.LastBootUpTime){A 'System' 'Started' $o.LastBootUpTime.ToString('yyyy-MM-dd HH:mm')}
 $b=G Win32_BaseBoard|select -First 1;A 'Board' 'Board' ($b.Manufacturer+' '+$b.Product)
 $f=G Win32_BIOS|select -First 1;A 'Board' 'Firmware' $f.SMBIOSBIOSVersion;if($f.ReleaseDate){A 'Board' 'Firmware date' $f.ReleaseDate.ToString('yyyy-MM-dd')}
 foreach($c in G Win32_Processor){A 'Processor' 'Model' $c.Name;A 'Processor' 'Cores' ([string]$c.NumberOfCores+' cores, '+$c.NumberOfLogicalProcessors+' logical processors');A 'Processor' 'Base speed' ([string]$c.MaxClockSpeed+' MHz');if($c.L3CacheSize){A 'Processor' 'L3 cache' ([string][math]::Round($c.L3CacheSize/1024)+' MB')}}
 $k=@{20='DDR';21='DDR2';24='DDR3';26='DDR4';30='LPDDR4';34='DDR5';35='LPDDR5'}
 foreach($m in G Win32_PhysicalMemory){$t=$k[[int]$m.SMBIOSMemoryType];A 'Memory' ([string]$m.DeviceLocator) (([string][math]::Round($m.Capacity/1GB)+' GB '+$t+' '+$m.ConfiguredClockSpeed+' MHz, '+([string]$m.Manufacturer).Trim()+' '+([string]$m.PartNumber).Trim()))}
+foreach($d in @(Get-PhysicalDisk -ErrorAction SilentlyContinue|Sort-Object {[int]$_.DeviceId})){$t=@([string]$d.MediaType,[string]$d.BusType)|Where-Object{$_ -and $_ -ne 'Unspecified' -and $_ -ne 'Unknown'};A 'Storage' ('Disk '+$d.DeviceId) ((@(([string]$d.FriendlyName).Trim(),([string][math]::Round($d.Size/1GB)+' GB'))+$t) -join ', ')}
 foreach($v in G Win32_VideoController){A 'Graphics' $v.Name ('Driver '+$v.DriverVersion);if($v.CurrentHorizontalResolution){A 'Graphics' 'Screen' ([string]$v.CurrentHorizontalResolution+' x '+$v.CurrentVerticalResolution+' at '+$v.CurrentRefreshRate+' Hz')}}
 foreach($a in G Win32_SoundDevice){A 'Sound' $a.Name ([string]$a.Manufacturer)}
 foreach($a in G Win32_Battery){A 'Battery' $a.Name ([string]$a.EstimatedChargeRemaining+'% charged')}
@@ -191,6 +192,10 @@ mod tests {
     #[ignore = "needs PowerShell on real Windows"]
     fn reads_this_pc() {
         let list = |w: &str| get(w).unwrap_or_else(|e| panic!("{w}: {e}")).as_array().unwrap_or_else(|| panic!("{w} is not a list")).clone();
+        let specs = list("hardware");
+        let of = |g: &str, n: &str| specs.iter().find(|x| x["group"] == g && (n.is_empty() || x["name"] == n)).and_then(|x| x["value"].as_str()).unwrap_or_default().to_string();
+        println!("windows: {}, storage: {}", of("System", "Windows"), of("Storage", ""));
+        assert!(of("System", "Windows").contains("H") && of("System", "Windows").contains(", build ") && of("Storage", "").contains(" GB"));
         assert!(list("hardware").iter().any(|x| x["group"] == "Processor"));
         assert!(list("services").iter().any(|x| x["running"] == true && x["offer"] == "restart" && x["path"].is_null()));
         assert!(!list("network").is_empty() && !list("users").is_empty());

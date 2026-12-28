@@ -29,6 +29,7 @@ const worth=async()=>{let H;try{const [j,s,l]=await Promise.all([call('junk'),ca
  if($('#find'))$('#find').innerHTML=H;
  /* these take a few seconds, so they are added when they are ready */
  const more=(k,t,p)=>{const f=$('#find h2');if(cur==='home'&&f&&!$$('#find h3').some(h=>h.textContent===t))f.insertAdjacentHTML('afterend',`<div class="row"><div><h3 class="warn">${e(t)}</h3><p>${e(p)}</p></div><button class="btn q" data-v="${k}">Review</button></div>`)};
+ lookUpd().then(v=>{if(v)more('about','Version '+v+' is available','You have '+ver+'. See what changed and where to get it.')}).catch(()=>{});
  health().then(l=>{for(const h of l)if(h.level==='bad'||h.level==='watch')more('disks',h.level==='bad'?'Disk '+h.id+' may fail. Back up your files now':'Disk '+h.id+' shows signs of wear',h.notes.join('. ')+'.')});
  known('security').then(s=>{for(const r of risks(s))more('security',r[0],r[1])}).catch(()=>{});
  known('search').then(s=>{if(s.there&&(!s.running||s.start!=='Auto'))more('search',s.running?'Windows Search does not start with Windows':'Windows Search is off','Finding files in Explorer is slow without it.')}).catch(()=>{})};

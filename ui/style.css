@@ -92,3 +92,4 @@ dialog{background:var(--card);color:var(--ink);border:1px solid #3A3F66;border-r
 @media(max-width:1100px){#re .top{flex-direction:column}#se .row{flex-wrap:wrap}}
 .pick{border:1px solid var(--line);border-radius:10px;padding:4px 14px 10px;margin:14px 0 0}.pick legend{padding:0 6px;color:var(--dim);font-size:13px}.pick .opt{align-items:flex-start}.pick input{accent-color:var(--v);width:18px;height:18px;margin:2px 0 0;flex:none}.pick small{display:block;color:var(--dim);font-size:13px}
 #hd .row{padding:12px 18px}#hd:not(:empty){border-bottom:1px solid var(--line)}
+#up{margin-top:16px}#up .opt{margin-top:10px}

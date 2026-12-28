@@ -1,6 +1,6 @@
 [package]
 name = "engine"
-version = "0.11.0"
+version = "0.12.0"
 description = "Everything Windows Optimizer reads or changes, without any interface"
 edition = "2021"
 publish = false

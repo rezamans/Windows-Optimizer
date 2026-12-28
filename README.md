@@ -6,6 +6,11 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
+**0.12.0, being tested.** Compared with 0.11.0, it adds:
+
+- **A notice when a new version is out**, on the Overview and the About page
+- **Disks and the Windows version** on the Specifications page
+
 **0.11.0.** Compared with 0.10.0, it adds:
 
 - **Slow down or pause an app** without closing it
@@ -86,7 +91,7 @@ Sign the installer with your own certificate before a wider rollout, and test it
 - It does not collect command lines. One is read only when you open that process, and it is not stored
 - Cleanup is off if you start it as administrator, and it does not follow links out of the folders it cleans, and it skips the cache of browsers that are open
 
-The app itself contacts no server. "Scan for drivers" asks Windows Update on your PC, and "Search Microsoft catalog" opens your browser.
+The app itself contacts one server: once a day it asks GitHub which version is the newest, so it can tell you. That request holds nothing about your PC beyond what any web request shows, such as your IP address. Switch it off on the About page; it is off when the read-only policy is set. The app never downloads or installs a version by itself. "Scan for drivers" asks Windows Update on your PC, and "Search Microsoft catalog" opens your browser.
 
 ## Known limits
 
