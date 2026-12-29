@@ -6,6 +6,11 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
+**0.14.0.** Compared with 0.13.0, it adds:
+
+- **SSD speed**: how an NVMe disk is connected, what it could do, and its real read speed
+- **What to do when it is slow**, step by step
+
 **0.13.0.** Compared with 0.12.0, it adds:
 
 - **An Update page in the installer**: one button, no need to uninstall first

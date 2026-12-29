@@ -2,6 +2,13 @@
 
 Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
 
+## 0.14.0 - being tested
+
+**New**
+- **Is the SSD as fast as it can be?** The Disks page shows how each NVMe disk is connected, such as PCIe 3.0 x4, next to what the disk and its slot can do. Before, the app showed only how busy a disk was
+- **Measure speed**: reads files that are already there for five seconds and shows the real read speed. Nothing is written, so it does not wear the disk
+- **What to do about it**: when a disk is slower than it could be, the page says why and lists the steps in order, from the charger and the BIOS to the slot and the firmware. When the slot is the limit and nothing is wrong, it says that too
+
 ## 0.13.0 - 2026-12-29
 
 **New**

@@ -18,6 +18,7 @@ pub mod search;
 pub mod security;
 pub mod services;
 pub mod sizes;
+pub mod speed;
 pub mod startup;
 pub mod tasks;
 pub mod tweaks;

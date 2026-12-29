@@ -20,7 +20,7 @@ foreach($a in G Win32_SoundDevice){A 'Sound' $a.Name ([string]$a.Manufacturer)}
 foreach($a in G Win32_Battery){A 'Battery' $a.Name ([string]$a.EstimatedChargeRemaining+'% charged')}
 ConvertTo-Json -InputObject @($p) -Compress";
 
-const DISKS: &str = r"$d=@(try{Get-PhysicalDisk|Sort-Object{[int]$_.DeviceId}|ForEach-Object{[pscustomobject]@{id=[string]$_.DeviceId;name=[string]$_.FriendlyName;kind=[string]$_.MediaType;bus=[string]$_.BusType;health=[string]$_.HealthStatus;size=[double]$_.Size}}}catch{Get-CimInstance Win32_DiskDrive|ForEach-Object{[pscustomobject]@{id=[string]$_.Index;name=[string]$_.Model;kind='';bus=[string]$_.InterfaceType;health='';size=[double]$_.Size}}})
+const DISKS: &str = r"$d=@(try{Get-PhysicalDisk|Sort-Object{[int]$_.DeviceId}|ForEach-Object{[pscustomobject]@{id=[string]$_.DeviceId;name=[string]$_.FriendlyName;kind=[string]$_.MediaType;bus=[string]$_.BusType;health=[string]$_.HealthStatus;firmware=([string]$_.FirmwareVersion).Trim();size=[double]$_.Size}}}catch{Get-CimInstance Win32_DiskDrive|ForEach-Object{[pscustomobject]@{id=[string]$_.Index;name=[string]$_.Model;kind='';bus=[string]$_.InterfaceType;health='';size=[double]$_.Size}}})
 $v=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3 or DriveType=2'|Where-Object{$_.Size}|ForEach-Object{[pscustomobject]@{drive=[string]$_.DeviceID;label=[string]$_.VolumeName;fs=[string]$_.FileSystem;size=[double]$_.Size;free=[double]$_.FreeSpace}})
 ConvertTo-Json -InputObject ([pscustomobject]@{disks=$d;volumes=$v}) -Compress -Depth 4";
 
@@ -153,6 +153,7 @@ pub fn get(what: &str) -> Result<Value, String> {
         "tools" => Ok(serde_json::json!(tools().into_iter().map(|t| t.0).collect::<Vec<_>>())),
         "problems" => crate::drivers::problems(),
         "health" => Ok(serde_json::json!(crate::health::read())),
+        "links" => Ok(serde_json::json!(crate::speed::links())),
         "tasks" => crate::tasks::list(),
         "windows" => crate::repair::this_windows(),
         "security" => crate::security::read(),
