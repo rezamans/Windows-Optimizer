@@ -43,6 +43,33 @@ jobs:
           Copy-Item (Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1) out/Windows-Optimizer-Setup.exe
           $h = (Get-FileHash out/Windows-Optimizer-Setup.exe -Algorithm SHA256).Hash.ToLower()
           "$h  Windows-Optimizer-Setup.exe" | Set-Content out/SHA256SUMS.txt
+      - name: Update an installed 0.12.0 the way a person does
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/rezamans/Windows-Optimizer/releases/download/v0.12.0/Windows-Optimizer-Setup.exe -OutFile old.exe
+          if ((Get-FileHash old.exe).Hash -ne '0701E549E70346E9152585DA80C912074E5B7214712900801C2C6DA5759C144A') { throw 'not the published 0.12.0' }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Windows Optimizer'
+          $exe = "$env:LOCALAPPDATA\Windows Optimizer\windows-optimizer.exe"
+          $link = "$([Environment]::GetFolderPath('Desktop'))\Windows Optimizer.lnk"
+          $want = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          Start-Process .\old.exe /S -Wait
+          if ((Get-ItemProperty $key).DisplayVersion -ne '0.12.0') { throw '0.12.0 was not installed' }
+          Remove-Item $link -ErrorAction SilentlyContinue
+          $app = Start-Process $exe -PassThru; Start-Sleep 8
+          Write-Host "the old app is open: $(-not $app.HasExited)"
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+          $setup = Start-Process out/Windows-Optimizer-Setup.exe -PassThru
+          function Button { $setup.Refresh(); $s = [Text.StringBuilder]::new(99); [void][W.U]::GetWindowText([W.U]::GetDlgItem($setup.MainWindowHandle, 1), $s, 99); "$s" }
+          function Wait-Button($text) { foreach ($i in 1..90) { if ((Button) -eq $text) { return }; Start-Sleep 1 }; throw "no button $text, but '$(Button)'" }
+          Wait-Button '&Update'
+          [void][W.U]::PostMessage($setup.MainWindowHandle, 0x111, [IntPtr]1, [IntPtr]0)
+          Wait-Button '&Finish'
+          if (-not $app.HasExited) { throw 'the old app is still open' }
+          $now = (Get-ItemProperty $key).DisplayVersion; $file = (Get-Item $exe).VersionInfo.ProductVersion
+          if ($now -ne $want -or $file -ne $want) { throw "after the update: $now, file $file" }
+          if (Test-Path $link) { throw 'the update brought back a deleted shortcut' }
+          Stop-Process $setup
+          Write-Host "0.12.0 became $now"
       - name: What Microsoft Defender says about these files
         # Only reports. A wrong detection is sent to Microsoft, not worked around.
         shell: pwsh

@@ -140,6 +140,27 @@ fn free_memory(auto: bool) -> Res<memory::Freed> {
     may_change()?;
     memory::free(auto)
 }
+/// A Windows notification, for when the app is not in front. A click on it opens the app and its list of what can help.
+#[tauri::command(async)]
+fn warn_load(app: tauri::AppHandle, memory: bool, percent: u8) -> Res<()> {
+    use tauri::Manager;
+    use tauri_winrt_notification::{Error, Toast};
+    let w = app.get_webview_window("main").ok_or("The window is gone")?;
+    let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+    let title = if memory { format!("Memory is {}% full", percent.min(100)) } else { format!("The processor is at {}%", percent.min(100)) };
+    // Set on the Start menu shortcut by the installer; Windows shows notifications only for such a name.
+    Toast::new(&app.config().identifier)
+        .title(&title)
+        .text1("Click to see which apps can be closed or slowed down.")
+        .on_activated(move |_| {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+            let _ = w.eval(if memory { "helpLoad('mem')" } else { "helpLoad('cpu')" });
+            Ok::<(), Error>(())
+        })
+        .show()
+        .map_err(|e| e.to_string())
+}
 #[tauri::command(async)]
 fn close_app(app: String) -> Res<bool> {
     may_change()?;
@@ -276,7 +297,7 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             get_metrics, list_tweaks, apply_tweaks, reset_tweak, get_version, scan_junk, clean_junk, list_startup, set_startup,
-            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, get_memory, free_memory, close_app, turn_off_encryption, find_recovery_key, run_defender, check_windows, make_restore_point, turn_on_search, held_apps, hold_app, follow_held, switch_task, pick_iso, restart_explorer, run_service, process_detail, list_history, undo_action,
+            list_processes, end_process, list_drivers, check_drivers, open_page, get_facts, uninstall_app, user_step, add_user, remove_profile, backup_profile, pick_folder, install_drivers, search_catalog, open_tool, size_start, size_stop, size_state, size_view, size_biggest, size_show, get_memory, free_memory, warn_load, close_app, turn_off_encryption, find_recovery_key, run_defender, check_windows, make_restore_point, turn_on_search, held_apps, hold_app, follow_held, switch_task, pick_iso, restart_explorer, run_service, process_detail, list_history, undo_action,
             is_read_only, get_live, get_icon, list_ports, file_holders, pick_file
         ])
         .build(tauri::generate_context!())

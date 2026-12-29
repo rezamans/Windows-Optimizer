@@ -6,6 +6,11 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
+**0.13.0.** Compared with 0.12.0, it adds:
+
+- **An Update page in the installer**: one button, no need to uninstall first
+- **A warning when memory or the processor is overloaded**, with a list of apps to close or slow down
+
 **0.12.0.** Compared with 0.11.0, it adds:
 
 - **A notice when a new version is out**, on the Overview and the About page
@@ -58,6 +63,8 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 Press Ctrl+K to go to any page or running program.
 
 ## Install
+
+Already have it? Run the new installer and click **Update**. Your settings stay.
 
 Download `Windows-Optimizer-Setup.exe` from Releases. It installs for your account only and needs no administrator rights. The installer is **not code-signed yet**, so SmartScreen may warn on first run. Compare the file with `SHA256SUMS.txt`:
 

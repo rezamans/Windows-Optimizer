@@ -2,6 +2,15 @@
 
 Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
 
+## 0.13.0 - being tested
+
+**New**
+- **An Update page in the installer.** When an older version is there, it shows the version you have, the new one, and one Update button. Before, it suggested uninstalling the old version first. Settings and history stay, and a shortcut you deleted does not come back
+- **It tells you when the PC is overloaded**: memory above 85% for a minute, or the processor above 90% for two. With the app minimized, Windows shows the notification. It lists the apps that can help: tick the ones to close, or slow them down. Nothing closes without your click, and Windows, services, security and VPN programs are never on the list. It works while the app is open or minimized, and can be switched off on the Memory page
+
+**Better**
+- The notice about a new version leads straight to the update
+
 ## 0.12.0 - 2026-12-27
 
 **New**
