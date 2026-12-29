@@ -2,7 +2,7 @@
 
 Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
 
-## 0.13.0 - being tested
+## 0.13.0 - 2026-12-29
 
 **New**
 - **An Update page in the installer.** When an older version is there, it shows the version you have, the new one, and one Update button. Before, it suggested uninstalling the old version first. Settings and history stay, and a shortcut you deleted does not come back
