@@ -6,17 +6,14 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
-**0.15.0.** Compared with 0.14.0:
+**0.15.0.** Compared with 0.13.0:
 
+- **SSD speed**: how an NVMe disk is connected, what it could do, and its real read speed
+- **What to do when it is slow**, step by step
 - **A shorter menu**: 11 entries in place of 25 pages, with related pages as tabs
 - **Fits every screen**, from a small laptop to 4K
 - **Sysinternals** for technicians, opened from IT tools
 - Folder sizes and Cores are gone, because they were not needed
-
-**0.14.0.** Compared with 0.13.0, it adds:
-
-- **SSD speed**: how an NVMe disk is connected, what it could do, and its real read speed
-- **What to do when it is slow**, step by step
 
 **0.13.0.** Compared with 0.12.0, it adds:
 
