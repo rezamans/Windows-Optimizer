@@ -25,8 +25,6 @@ jobs:
         shell: bash
         run: grep -qF "## $(jq -r .version src-tauri/tauri.conf.json)" CHANGELOG.md || { echo 'Add this version to CHANGELOG.md'; exit 1; }
       - run: rustup update stable --no-self-update && rustup default stable
-      - name: Test the engine on real Windows
-        run: cargo test --locked -p engine --lib -- --include-ignored --test-threads=1 --show-output
       - name: Check dependencies for known vulnerabilities
         # RUSTSEC-2026-0724 is in zbus, which only the Linux version of a plugin uses. The first check fails if it ever reaches Windows.
         run: |
@@ -34,6 +32,8 @@ jobs:
           cargo install --locked cargo-audit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo audit --ignore RUSTSEC-2026-0724
+      - name: Test the engine on real Windows
+        run: cargo test --locked -p engine --lib -- --include-ignored --test-threads=1 --show-output
       - name: Build the installer
         run: npx --yes @tauri-apps/cli@2.13.1 build --ci -- --locked
       - name: Collect the installer and its checksum
