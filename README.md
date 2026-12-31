@@ -6,6 +6,13 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 
 ## What is new
 
+**0.15.0.** Compared with 0.14.0:
+
+- **A shorter menu**: 11 entries in place of 25 pages, with related pages as tabs
+- **Fits every screen**, from a small laptop to 4K
+- **Sysinternals** for technicians, opened from IT tools
+- Folder sizes and Cores are gone, because they were not needed
+
 **0.14.0.** Compared with 0.13.0, it adds:
 
 - **SSD speed**: how an NVMe disk is connected, what it could do, and its real read speed
@@ -45,13 +52,14 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 - **Overview** and a live strip on every page: processor, memory, disks, network and graphics
 - **Live map**: every program is a planet around the processor. Size is memory; closer, warmer and quicker is more processor use
 - **Processes**: grouped by app, with icons, sorting, filters and a detail panel. End one process or a whole app, or slow it down or pause it instead. Windows, services, security and VPN processes are protected; Windows Explorer can be restarted
-- **Performance, Cores, Disks, Network**: live charts, how worn each disk is, adapters and addresses
+- **Performance, Disks, Network**: live charts, how worn each disk is, adapters and addresses
 - **Specifications**: what the PC is made of, without serial numbers
 - **File or port in use**: the program behind "file is in use" or a busy port
 - **Services**: start a stopped service or restart a running one. Windows asks for permission each time; security services are never restarted
 - **Installed apps**: uninstall with the app's own uninstaller, or open Programs and Features
 - **Users**: add, turn off, turn on or delete an account, set a new password, and back up or remove a profile. Passwords are typed into Windows' own window, never into this app
 - **Events**: errors of the last 7 days
+- **Sysinternals**: opens Microsoft's own tools for technicians when they are installed. This app does not include or download them
 
 **Take care of it**
 - **Optimize**: reversible settings, each with its effect and its cost, measured before and after. If nothing improved, the app says so
@@ -61,7 +69,6 @@ It grows from real needs: we use it, notice what is missing, and the next versio
 - **Security**: antivirus, firewall, BitLocker, Secure Boot and TPM at a glance. Run a quick Defender scan, update its definitions, find out whether a recovery key exists, and turn BitLocker off. The app cannot turn BitLocker on
 - **Repair**: check and repair Windows files with DISM and SFC, from Windows Update or an ISO, and make a restore point, also right before drivers, settings or an uninstall
 - **Search index**: see whether Windows Search runs and knows your folders, and turn it on
-- **Folder sizes**: see what fills a drive or a folder, as a map and a list, with the largest files
 - **Drivers**: find devices without a working driver, and install missing or newer drivers from Windows Update
 - **History**: what the app did, with undo for settings
 

@@ -41,15 +41,15 @@ ON.cleanup=sum;ON.drivers=offer;
 ON.who=async()=>{own=[];$('#pq').oninput=drawPorts;$('#ff').onsubmit=v=>{v.preventDefault();findFile()};await loadPorts()};
 
 let turn=0;
-const show=async k=>{cur=V[k]?k:'home';const mine=++turn;$$('nav [data-v]').forEach(b=>{if(b.dataset.v===cur){b.setAttribute('aria-current','page');b.scrollIntoView({block:'nearest',inline:'nearest'})}else b.removeAttribute('aria-current')});
+const show=async k=>{cur=V[k]?k:'home';const mine=++turn;markMenu(cur);
  world?.stop();world=null;app=null;city=null;F.pid=null;info=null;document.body.dataset.page=cur;
  try{view.innerHTML='<p class="dim load">Reading this PC…</p>';const h=await V[cur]();if(mine!==turn)return;view.innerHTML=h;if(M)LIVE[cur]?.();icons();await ON[cur]?.()}
  catch(x){if(mine===turn)view.innerHTML=head('This page could not load','No numbers are shown, because the reading failed.','<button class="btn" data-v="'+cur+'">Try again</button>')+`<p class="dim">${e(x?.message||x)}</p>`}};
 document.addEventListener('click',ev=>{const b=ev.target.closest('button,[data-pid],[data-app]');if(!b||dlg.contains(b))return;const D=b.dataset;
  if(b.id==='quick')palette();
  else if(D.v){pick=null;show(D.v);scrollTo(0,0)}
- else if(D.sort){const [id,by,num]=D.sort.split('|'),s=tables[id];s.down=s.by===by?!s.down:num==='1';s.by=by;id==='p'?drawProcs():id==='users'||id==='prof'?drawUsers():id==='sz'?drawSizes():id==='mm'?drawMemory():drawList()}
- else if(D.seg){const [n,v]=D.seg.split('|');if(n==='list'){LS[cur].seg=v;drawList()}else if(n==='zm'){sz.mode=v;sz.q='';drawSizes()}else{F[n]=v;drawProcs()}$$('[data-seg]').find(x=>x.dataset.seg===D.seg)?.focus()}
+ else if(D.sort){const [id,by,num]=D.sort.split('|'),s=tables[id];s.down=s.by===by?!s.down:num==='1';s.by=by;id==='p'?drawProcs():id==='users'||id==='prof'?drawUsers():id==='mm'?drawMemory():drawList()}
+ else if(D.seg){const [n,v]=D.seg.split('|');if(n==='list'){LS[cur].seg=v;drawList()}else{F[n]=v;drawProcs()}$$('[data-seg]').find(x=>x.dataset.seg===D.seg)?.focus()}
  else if('more' in D){const on=b.classList.toggle('all');b.setAttribute('aria-expanded',on)}
  else if(D.open){F.open.has(D.open)?F.open.delete(D.open):F.open.add(D.open);drawProcs()}
  else if(D.app){F.q=D.app;show('processes')}
@@ -90,17 +90,13 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button,[data-p
   if(D.u){toast(await call('undo',{id:+D.u}));show('history')}
   if(b.id==='chk'){b.disabled=true;b.textContent='Scanning, up to a minute…';try{[off,bad]=await Promise.all([call('offered'),call('facts',{what:'problems'})])}finally{b.disabled=false;b.textContent='Scan for drivers'}if(cur==='drivers')offer()}
   if(b.id==='ms'){ms=!ms;offer()}
-  if(D.zs)await measure(D.zs);
-  if(b.id==='zf'){const p=await call('folder',{save:false});if(p)await measure(p)}
-  if(b.id==='zx')await call('sizeStop');
-  if(D.zo)await openSize(+D.zo);
-  if(D.zw)await call('sizeShow',{id:+D.zw,file:D.zn||''});
   if(D.mc){const a=mem.s.apps.find(x=>x.app===D.mc),n=a.title||a.app;if(await ask('Close '+n+'?',`<p class="dim">It is asked to close, the way its own X button does, so it can still offer to save your work.${a.windows>1?` It has ${+a.windows} windows open.`:''}</p>`,'Close')){toast('Closing '+n+'…',9000);const gone=await call('closeApp',{app:a.app});toast(gone?n+' is closed':n+' is still open. Look at its window, or it keeps running in the background',9000);await loadMemory(true)}}
   if(D.me){PROCS=await call('procs');const g=PROCS.filter(p=>p.app===D.me);if(g.length&&await endNow(g.find(p=>p.title)?.title||D.me,g))await loadMemory(true)}
   if(b.id==='mf')await freeNow(b);
   await protectClick(b,D);
   if(D.cat)await call('catalog',{hw:D.cat});
   if(D.tool)await call('tool',{name:D.tool});
+  if(D.sy){await call('sysTool',{id:D.sy});toast(SYS.find(s=>s[0]===D.sy)[1]+' is opening')}
   if(D.dr){const l=off.filter(o=>D.dr==='all'?!firm(o):o.id===D.dr);if(await ask(`Install ${l.length>1?l.length+' drivers':'this driver'}?`,`<ul>${l.map(o=>`<li>${e(o.title)}`).join('')}</ul><p class="dim">Windows Update downloads and installs ${l.length>1?'them':'it'}. The screen, sound or network can stop for a moment. If a device gets worse, Device Manager can roll its driver back.</p>${pointBox()}`,'Install')&&await pointFirst()){
    document.querySelectorAll('[data-dr],#chk').forEach(x=>x.disabled=true);b.textContent='Installing, this can take minutes…';
    try{const again=await call('getDrivers',{ids:l.map(o=>o.id)});off=off.filter(o=>!l.includes(o));toast(again?'Installed. Restart the PC to finish':'Installed',9000);[drv,bad]=await Promise.all([call('drivers'),call('facts',{what:'problems'})])}finally{if(cur==='drivers'){offer();const c=$('#chk');if(c)c.disabled=false}}}}

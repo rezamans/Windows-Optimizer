@@ -2,6 +2,19 @@
 
 Windows Optimizer grows step by step. We use it, notice what is missing or annoying, and the next version adds or fixes it. Each version below says what was not there before.
 
+## 0.15.0 - being tested
+
+**New**
+- **Sysinternals** in IT tools: opens Microsoft's Process Explorer, Autoruns, Process Monitor, TCPView, RAMMap and AD Explorer when they are on the PC, and leads to Microsoft Store when they are not. This app holds no copy of them
+
+**Better**
+- **A shorter menu**: 25 pages became 11 entries, and related pages are tabs of one page. Ctrl K still finds every page
+- **Fits every screen**: from a small laptop with large text to 4K and ultrawide. The window never opens larger than the screen, narrow windows get a slim menu, and Ctrl with + or - changes the text size
+
+**Removed**
+- **Folder sizes**: Windows' own storage page does this, one click away on Storage
+- **Cores**: the Performance page now says when some cores are close to full
+
 ## 0.14.0 - being tested
 
 **New**

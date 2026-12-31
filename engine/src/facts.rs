@@ -151,6 +151,7 @@ pub fn get(what: &str) -> Result<Value, String> {
         "services" => ps(SERVICES).map(crate::services::with_offers),
         "network" => ps(NETWORK),
         "tools" => Ok(serde_json::json!(tools().into_iter().map(|t| t.0).collect::<Vec<_>>())),
+        "sysinternals" => Ok(serde_json::json!(crate::sysinternals::here())),
         "problems" => crate::drivers::problems(),
         "health" => Ok(serde_json::json!(crate::health::read())),
         "links" => Ok(serde_json::json!(crate::speed::links())),

@@ -203,6 +203,7 @@ pub fn open(page: &str) -> Result<(), String> {
         "tasks" => return open_program(&windir().join(r"System32\mmc.exe"), "taskschd.msc"),
         "iso" => "https://www.microsoft.com/software-download/windows11".into(),
         "release" => "https://github.com/rezamans/Windows-Optimizer/releases".into(),
+        "sysinternals" => "ms-windows-store://pdp/?ProductId=9P7KNL5RWT25".into(),
         "defender" => "windowsdefender:".into(),
         "search" => "ms-settings:cortana-windowssearch".into(),
         "index" => return open_program(&windir().join(r"System32\control.exe"), "srchadmin.dll"),
